@@ -109,11 +109,13 @@ tests/
 - `upsert_news_detailed(...) -> NewsUpsertResult`는 fetch 저장과 신규 link 산출을 한 경로에서 처리합니다.
 - `upsert_news(...) -> tuple[int, int]`는 legacy 공개 API로 유지됩니다.
 - `count_news_states(...) -> NewsCountSummary`는 total/unread count를 단일 scope query로 계산합니다.
+- 텍스트 필터 첫 페이지는 `fetch_filtered_news_first_page(...)`에서 목록과 전체·미읽음 건수를 같은 scope 스캔으로 구합니다. 페이지 쿼리는 기사 키를 먼저 정렬하고 본문·태그는 확정된 페이지에서 조회합니다.
 - `ApiWorker.finished` payload shape는 유지합니다.
 - `DBWorker` append는 known total을 재사용합니다.
+- Qt 목록의 같은 범위 append는 기존 문서의 푸터와 신규 기사만 갱신합니다. 테마·필터·전체 목록 변경은 전체 렌더링 경로를 사용합니다.
 - 탭 badge는 DB load unread count와 local unread cache를 우선 사용합니다.
 - `delete_link` / `restore_deleted_link`는 `_collect_affected_query_key_hashes(..., include_deleted=True)` + `_recalculate_duplicates_for_affected(...)` 조합을 씁니다. 두 경로 모두 대상 행이 soft-delete 상태일 수 있어 `include_deleted`가 필수입니다.
-- `_recalculate_duplicate_flags_for_query_key_hashes`의 `CROSS JOIN`은 join **순서** 힌트입니다. `JOIN`으로 바꾸면 `idx_title_hash` 대신 scope 전체를 스캔합니다.
+- 재수집의 제목 해시 후보 조회와 `_recalculate_duplicate_flags_for_query_key_hashes`의 `CROSS JOIN`은 join **순서**를 고정합니다. 일반 `JOIN`은 `idx_title_hash` 대신 scope 전체를 스캔하는 실행 계획을 선택할 수 있습니다.
 - `init_db`의 O(아카이브) 복구 패스는 `SCHEMA_REPAIR_REVISION` 변경 또는 스키마 변경 시에만 실행합니다.
 - 시작 시 무결성 검사는 `SHUTDOWN_STATE_KEY` 마커를 보고 `quick_check`/`integrity_check`를 고릅니다.
 
