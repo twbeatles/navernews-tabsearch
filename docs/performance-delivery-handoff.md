@@ -55,3 +55,12 @@ Windows x64에서 CPython 3.14.10과 PyInstaller 6.22.3으로 만든 최종 EXE�
 - 크기 51,555,877바이트
 - SHA-256 `b50a6a6689c6178038153a3faee9ca864559b7fc42c75bb008ddb263464d52db`
 - 전체 테스트 573개 통과, 2개 건너뜀. Windows 정션 검사는 NTFS 임시 경로에서 따로 통과했다. 인증이 필요한 실제 네이버 API 호출은 모의 응답 테스트로 대체했다. Pyright 오류 0개다.
+
+## GitHub 공개 배포
+
+2026년 12월 2일 GitHub Actions에서 태그 `v32.12.1`(`fc0476f`)을 Windows x64로 빌드했다. 테스트·Pyright·EXE 스모크 검사를 통과한 뒤 EXE를 최신 릴리스로 공개하고 서명된 `updates/latest.json`을 `main`에 반영했다. 매니페스트 커밋은 `7cf1ac3`이다. [릴리스](https://github.com/twbeatles/navernews-tabsearch/releases/tag/v32.12.1) · [빌드 기록](https://github.com/twbeatles/navernews-tabsearch/actions/runs/46868488564)
+
+앱과 같은 공개 매니페스트 URL 및 공개 키로 Ed25519 서명을 확인했다. 공개 EXE를 다운로드해 크기와 SHA-256을 검증하고 `--smoke`를 종료 코드 0으로 통과했다. 아래 값은 GitHub Actions 빌드에 해당한다. [공개 EXE](https://github.com/twbeatles/navernews-tabsearch/releases/download/v32.12.1/NewsScraperPro_Safe.exe) · [업데이트 매니페스트](../updates/latest.json)
+
+- 크기 54,359,462바이트
+- SHA-256 `94c481ae1c86bebb756e73ea4c36a96cbae9d7a5dfe0f9e16ea4c489608b8b32`
