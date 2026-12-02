@@ -1,10 +1,10 @@
 {
   "payload": {
-    "artifact_url": "https://github.com/twbeatles/navernews-tabsearch/releases/download/v32.12.0/NewsScraperPro_Safe.exe",
-    "expires_at": "2027-11-24T05:02:02Z",
-    "sha256": "ffd9a12360e4d96d128ffd664dcbfd0b25e9275dc3072d8f1b4c1024e1936f9d",
-    "size": 54354052,
-    "version": "32.12.0"
+    "artifact_url": "https://github.com/twbeatles/navernews-tabsearch/releases/download/v32.12.1/NewsScraperPro_Safe.exe",
+    "expires_at": "2027-12-02T11:13:16Z",
+    "sha256": "94c481ae1c86bebb756e73ea4c36a96cbae9d7a5dfe0f9e16ea4c489608b8b32",
+    "size": 54359462,
+    "version": "32.12.1"
   },
-  "signature": "juNS+4yg4xAwc5L6ypsLjCFCfq49eXQGH75tCzAOX9gN2AkzzKuXS+HdE7rh5Pwm8+c1jaX6gailBTe1eQVfCA=="
+  "signature": "sZRumA/rF/TVIr5dgpDNxMN1ypFAdnDr9DIuJnHs+na7HfRGv5hwqBE0xfvBlLkyWWTzB//7OpqffMdhbwSRDg=="
 }
