@@ -211,7 +211,6 @@ class _NewsTabDbLoadingMixin:
                 if hasattr(self.browser, "set_preview_data"):
                     self.browser.set_preview_data(dict(self._preview_data_cache))
             else:
-                prepared_rows = [self._prepare_item(item) for item in prepared_rows]
                 self.news_data_cache = prepared_rows
                 self._loaded_offset = 0
                 self._rebuild_item_indexes()

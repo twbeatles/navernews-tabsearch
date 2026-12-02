@@ -6,6 +6,12 @@ import html
 from typing import Any, Dict, Optional, Tuple, cast
 
 from PySide6.QtCore import QObject, QTimer
+from PySide6.QtGui import (
+    QTextBlockFormat,
+    QTextCharFormat,
+    QTextCursor,
+    QTextDocumentFragment,
+)
 
 from core.publisher_aliases import canonical_publisher
 from core.text_utils import TextUtils, parse_date_string, perf_timer
@@ -20,9 +26,9 @@ class _NewsTabRenderingMixin:
         restore_scroll: Optional[int] = None,
     ):
         if append_from_index is not None:
-            if self._pending_render_append_from_index is None:
+            if not self._render_scheduled:
                 self._pending_render_append_from_index = append_from_index
-            else:
+            elif self._pending_render_append_from_index is not None:
                 self._pending_render_append_from_index = min(
                     self._pending_render_append_from_index,
                     append_from_index,
@@ -44,7 +50,6 @@ class _NewsTabRenderingMixin:
             self.theme,
             self.keyword,
             filter_word,
-            self._total_filtered_count,
             self.is_bookmark_tab,
         )
 
@@ -128,6 +133,7 @@ class _NewsTabRenderingMixin:
                     )
                 return
 
+            appended_html = None
             if not self.filtered_data_cache:
                 body_html = self._empty_state_html()
                 self._rendered_body_html = body_html
@@ -142,11 +148,11 @@ class _NewsTabRenderingMixin:
                     and 0 <= append_from_index <= len(self.filtered_data_cache)
                 )
                 if can_append:
-                    new_fragments = [
+                    appended_html = "".join(
                         self._render_single_item(item, filter_word)
                         for item in self.filtered_data_cache[append_from_index:]
-                    ]
-                    self._rendered_body_html += "".join(new_fragments)
+                    )
+                    self._rendered_body_html += appended_html
                 else:
                     self._rendered_body_html = "".join(
                         self._render_single_item(item, filter_word)
@@ -160,7 +166,13 @@ class _NewsTabRenderingMixin:
                 0, self._total_filtered_count - len(self.filtered_data_cache)
             )
             footer_html = self._get_load_more_html(remaining) if remaining > 0 else ""
-            self.browser.setHtml(self._build_document_html(body_html, footer_html))
+            if appended_html is None or not self._append_document_html(
+                appended_html, footer_html
+            ):
+                self.browser.setHtml(self._build_document_html(body_html, footer_html))
+            self._rendered_footer_position = (
+                self.browser.document().lastBlock().position() if footer_html else None
+            )
             self._last_render_signature = render_signature
 
             if restore_scroll > 0:
@@ -170,6 +182,30 @@ class _NewsTabRenderingMixin:
                     lambda: self._browser_scroll_bar().setValue(restore_scroll),
                 )
             self.update_status_label()
+
+    def _append_document_html(self, articles: str, footer: str) -> bool:
+        document = self.browser.document()
+        position = self._rendered_footer_position
+        if position is None or document.lastBlock().position() != position:
+            return False
+
+        cursor = QTextCursor(document)
+        cursor.setPosition(position)
+        cursor.movePosition(
+            QTextCursor.MoveOperation.End, QTextCursor.MoveMode.KeepAnchor
+        )
+        fragment = QTextDocumentFragment.fromHtml(
+            self._build_document_html(articles, footer)
+        )
+        cursor.beginEditBlock()
+        try:
+            cursor.removeSelectedText()
+            cursor.setBlockFormat(QTextBlockFormat())
+            cursor.setCharFormat(QTextCharFormat())
+            cursor.insertFragment(fragment)
+        finally:
+            cursor.endEditBlock()
+        return True
 
     def _refresh_after_local_change(self, requires_refilter: bool = False):
         self._data_version += 1

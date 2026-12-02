@@ -109,6 +109,7 @@ class _DatabaseInitSchemaMixin:
                 "CREATE INDEX IF NOT EXISTS idx_ts ON news(pubDate_ts)",
                 "CREATE INDEX IF NOT EXISTS idx_read ON news(is_read)",
                 "CREATE INDEX IF NOT EXISTS idx_read_ts ON news(is_read, pubDate_ts DESC)",
+                "CREATE INDEX IF NOT EXISTS idx_news_link_list ON news(link, is_deleted, is_read, pubDate_ts)",
                 "CREATE INDEX IF NOT EXISTS idx_title_hash ON news(title_hash)",
                 "CREATE INDEX IF NOT EXISTS idx_duplicate ON news(is_duplicate)",
                 "CREATE INDEX IF NOT EXISTS idx_deleted ON news(is_deleted)",

@@ -1,8 +1,9 @@
 import logging
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 from PySide6.QtCore import QThread, Signal
 
+from core.database import NewsCountSummary
 from core.workers_support.jobs import perf_timer
 from core.workers_support.query_scope import DBQueryScope
 
@@ -72,6 +73,27 @@ class DBWorker(QThread):
                     and not str(self.scope.keyword or "").strip()
                 ):
                     self.finished.emit([], 0)
+                    return
+
+                fetch_filtered_page = getattr(
+                    self.db, "fetch_filtered_news_first_page", None
+                )
+                if (
+                    conn is not None
+                    and self.include_total
+                    and self.offset == 0
+                    and self.limit is not None
+                    and self.limit > 0
+                    and (self.scope.filter_txt or "").strip()
+                    and callable(fetch_filtered_page)
+                ):
+                    data, page_summary = cast(
+                        tuple[list[dict[str, Any]], NewsCountSummary],
+                        fetch_filtered_page(self.scope, self.limit, conn=conn),
+                    )
+                    self.last_unread_count = page_summary.unread_count
+                    if not self._is_cancelled:
+                        self.finished.emit(data, page_summary.total_count)
                     return
 
                 count_kwargs = self.scope.count_kwargs()

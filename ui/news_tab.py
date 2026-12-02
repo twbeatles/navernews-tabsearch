@@ -71,6 +71,7 @@ class NewsTab(
         self._render_context_signature: Optional[Tuple[Any, ...]] = None
         self._rendered_body_html = ""
         self._rendered_item_count = 0
+        self._rendered_footer_position: Optional[int] = None
         self._pending_render_append_from_index: Optional[int] = None
         self._pending_render_scroll_restore: Optional[int] = None
         self._render_scheduled = False

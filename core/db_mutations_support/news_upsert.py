@@ -143,11 +143,12 @@ class _NewsUpsertMixin:
                     existing_links_by_hash: Dict[str, Set[str]] = {}
                     if unique_hashes:
                         hash_placeholders = ",".join(["?"] * len(unique_hashes))
+                        # Start with the input's title hashes instead of scanning the tab.
                         hash_rows = conn.execute(
                             f"""
                             SELECT n.title_hash, nk.link
                             FROM news n
-                            JOIN news_keywords nk ON nk.link = n.link
+                            CROSS JOIN news_keywords nk ON nk.link = n.link
                             WHERE nk.query_key = ?
                               AND n.title_hash IN ({hash_placeholders})
                               AND COALESCE(n.is_deleted, 0) = 0

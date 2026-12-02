@@ -7,6 +7,7 @@ from unittest import mock
 import news_scraper_pro as app
 from core.content_filters import MAX_NOTE_LENGTH
 from core.query_parser import build_fetch_key
+from core.workers import DBQueryScope
 
 
 class TestDbQueries(unittest.TestCase):
@@ -230,6 +231,24 @@ class TestDbQueries(unittest.TestCase):
                 "AI", query_key=q1, exclude_words=["coin"], only_unread=True
             ),
         )
+
+    def test_filtered_first_page_preserves_rows_and_total_unread_counts(self):
+        items = [self._make_item(idx, "2026-01-01T09:00:00") for idx in range(4)]
+        self.mgr.upsert_news(items, "AI")
+        self.mgr.update_status(items[-1]["link"], "is_read", 1)
+        with self.mgr.connection() as conn:
+            for filter_txt in ("title", "no match"):
+                with self.subTest(filter_txt=filter_txt):
+                    scope = DBQueryScope(keyword="AI", filter_txt=filter_txt, sort_mode="최신순")
+                    rows, summary = self.mgr.fetch_filtered_news_first_page(
+                        scope, 1, conn=conn
+                    )
+                    self.assertEqual(
+                        rows, self.mgr.fetch_news(**scope.fetch_kwargs(), limit=1, conn=conn)
+                    )
+                    self.assertEqual(
+                        summary, self.mgr.count_news_states(**scope.count_kwargs(), conn=conn)
+                    )
 
     def test_init_db_creates_idx_nk_keyword_dup_idempotently(self):
         self.mgr.init_db()

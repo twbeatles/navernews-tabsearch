@@ -222,6 +222,30 @@ class TestNewsTabPerformance(unittest.TestCase):
         self.assertIn("desc-two", tab._rendered_body_html)
         self.assertTrue(tab._rendered_body_html.startswith(initial_body))
 
+    def test_append_replaces_only_the_footer_and_adds_new_articles(self):
+        tab = self._make_tab()
+        rows = [
+            {"link": f"https://example.com/{idx}", "title": f"article-{idx}", "description": "내용"}
+            for idx in range(1, 4)
+        ]
+        tab.on_data_loaded(rows[:1], total_count=3)
+        self._drain_events()
+
+        with mock.patch.object(tab.browser, "setHtml", wraps=tab.browser.setHtml) as set_html:
+            for request_id in (1, 2):
+                tab._load_request_id = request_id
+                tab._pending_append_request_ids.add(request_id)
+                tab.on_data_loaded(rows[request_id : request_id + 1], total_count=3, request_id=request_id)
+                self._drain_events()
+                self.assertEqual(tab.browser.toHtml().count("app://load_more"), int(request_id == 1))
+            set_html.assert_not_called()
+
+        actual = tab.browser.toPlainText()
+        self.assertLess(actual.index("article-1"), actual.index("article-2"))
+        self.assertLess(actual.index("article-2"), actual.index("article-3"))
+        tab.browser.setHtml(tab._build_document_html(tab._rendered_body_html))
+        self.assertEqual(actual, tab.browser.toPlainText())
+
     def test_db_load_updates_badge_cache_from_worker_unread_count(self):
         tab = self._make_tab()
         parent = _FakeMainWindow()

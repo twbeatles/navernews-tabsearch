@@ -15,6 +15,7 @@ from core.workers import (
     _publisher_from_naver_news_url,
     _publisher_source_url,
 )
+from core.workers_support.http_policy import _article_link_fields
 from ui._main_window_settings_io import import_bookmarks_notes_from_csv
 from ui.main_window_support.ui_shell import _MainWindowUIShellMixin
 
@@ -83,6 +84,20 @@ class _AlertDummy:
 
 
 class TestFollowup20260508(unittest.TestCase):
+    def test_article_links_prefer_naver_and_preserve_publisher_policy(self):
+        portal = "https://n.news.naver.com/article/001/123"
+        publisher = "https://www.example.com:443/article/124"
+        blocked = "http://127.0.0.1/article/124"
+        for primary, original, expected in (
+            (portal, publisher, (portal, publisher, "example.com")),
+            (publisher, portal, (portal, portal, "naver:oid:001")),
+            (blocked, publisher, (publisher, publisher, "example.com")),
+            (portal, blocked, (portal, "", "naver:oid:001")),
+            (blocked, "", ("", "", "")),
+        ):
+            with self.subTest(primary=primary, original=original):
+                self.assertEqual(_article_link_fields(primary, original), expected)
+
     def _make_api_worker(self, session, max_retries: int = 1):
         db = _FakeDB()
         worker = ApiWorker(

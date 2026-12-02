@@ -28,11 +28,7 @@ from core.workers_support.http_policy import (
     MAX_FETCH_COOLDOWN_SECONDS,
     MAX_INLINE_RETRY_AFTER_SECONDS,
     RE_BOLD_TAGS,
-    _is_naver_news_url,
-    _normalized_http_url,
-    _publisher_from_naver_news_url,
-    _publisher_from_url,
-    _publisher_source_url,
+    _article_link_fields,
     _retry_after_seconds_from_response,
 )
 from core.workers_support.jobs import perf_timer
@@ -396,36 +392,12 @@ class ApiWorker(QObject):
                                     if should_exclude:
                                         continue
 
-                                naver_link = _normalized_http_url(item.get("link", ""))
-                                org_link = _normalized_http_url(
-                                    item.get("originallink", "")
+                                final_link, org_link, publisher = _article_link_fields(
+                                    item.get("link", ""), item.get("originallink", "")
                                 )
-                                if _is_naver_news_url(naver_link):
-                                    final_link = naver_link
-                                elif _is_naver_news_url(org_link):
-                                    final_link = org_link
-                                else:
-                                    final_link = naver_link or org_link
                                 if not final_link:
                                     filtered_count += 1
                                     continue
-
-                                publisher_source = _publisher_source_url(
-                                    org_link, final_link
-                                )
-                                publisher = _publisher_from_url(publisher_source)
-                                if not publisher_source and _is_naver_news_url(
-                                    final_link
-                                ):
-                                    publisher = (
-                                        _publisher_from_naver_news_url(final_link)
-                                        or publisher
-                                    )
-                                    if publisher == _publisher_from_url(""):
-                                        logger.info(
-                                            "Naver publisher oid fallback unavailable: %s",
-                                            final_link,
-                                        )
 
                                 items.append(
                                     {

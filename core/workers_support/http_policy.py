@@ -3,6 +3,7 @@ import re
 import urllib.parse
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from functools import lru_cache
 from typing import Any, Optional
 
 RE_BOLD_TAGS = re.compile(r"</?b>")
@@ -53,18 +54,24 @@ def _retry_after_seconds_from_response(response: Any) -> int:
     return _parse_retry_after_seconds(header_value)
 
 
-def _normalized_http_url(value: Any) -> str:
+def _parse_allowed_http_url(value: Any) -> Optional[urllib.parse.ParseResult]:
     text = str(value or "").strip()
     if not text:
-        return ""
+        return None
     parsed = urllib.parse.urlparse(text)
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
-        return ""
+        return None
     if _is_disallowed_http_host(parsed.hostname or ""):
-        return ""
-    return urllib.parse.urlunparse(parsed)
+        return None
+    return parsed
 
 
+def _normalized_http_url(value: Any) -> str:
+    parsed = _parse_allowed_http_url(value)
+    return parsed.geturl() if parsed is not None else ""
+
+
+@lru_cache(maxsize=256)
 def _is_disallowed_http_host(host: str) -> bool:
     normalized = str(host or "").strip().strip("[]").lower().rstrip(".")
     if not normalized:
@@ -142,7 +149,11 @@ def _publisher_from_naver_news_url(value: str) -> str:
 
 def _publisher_from_url(value: str) -> str:
     parsed = urllib.parse.urlparse(str(value or ""))
-    host = parsed.netloc.strip().lower()
+    return _publisher_from_netloc(parsed.netloc)
+
+
+def _publisher_from_netloc(netloc: str) -> str:
+    host = netloc.strip().lower()
     if "@" in host:
         host = host.rsplit("@", 1)[-1]
     if ":" in host and not host.startswith("["):
@@ -152,3 +163,25 @@ def _publisher_from_url(value: str) -> str:
     if host.startswith("www."):
         host = host[4:]
     return host or "정보 없음"
+
+
+def _article_link_fields(link: Any, original_link: Any) -> tuple[str, str, str]:
+    primary = _parse_allowed_http_url(link)
+    original = _parse_allowed_http_url(original_link)
+    primary_is_news = primary is not None and _is_naver_news_host(primary.hostname or "")
+    original_is_news = original is not None and _is_naver_news_host(
+        original.hostname or ""
+    )
+    final = original if original_is_news and not primary_is_news else primary or original
+    if final is None:
+        return "", "", ""
+
+    url = final.geturl()
+    original_url = original.geturl() if original is not None else ""
+    if original is not None and not original_is_news:
+        publisher = _publisher_from_netloc(original.netloc)
+    elif primary is not None and not primary_is_news and not original_is_news:
+        publisher = _publisher_from_netloc(primary.netloc)
+    else:
+        publisher = _publisher_from_naver_news_url(url) or _publisher_from_netloc("")
+    return url, original_url, publisher
