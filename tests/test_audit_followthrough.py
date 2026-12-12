@@ -1,5 +1,6 @@
 # pyright: reportAttributeAccessIssue=false, reportArgumentType=false
 import csv
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -408,11 +409,14 @@ class TestVisibleOnlyCsvExport(unittest.TestCase):
         dummy.export_data()
 
         default_name = dialogs.save_calls[0][2]
-        self.assertIn("AI_bad_name_뉴스_", default_name)
-        self.assertNotIn(":", default_name)
-        self.assertNotIn("/", default_name)
-        self.assertNotIn("*", default_name)
-        self.assertNotIn("?", default_name)
+        # ISSUE-005: 기본 경로는 절대 경로(문서 폴더 우선)이며 파일명만 정제된다.
+        self.assertTrue(os.path.isabs(os.path.dirname(default_name)))
+        base_name = os.path.basename(default_name)
+        self.assertIn("AI_bad_name_뉴스_", base_name)
+        self.assertNotIn(":", base_name)
+        self.assertNotIn("/", base_name)
+        self.assertNotIn("*", base_name)
+        self.assertNotIn("?", base_name)
 
 
 class TestLinkStateSync(unittest.TestCase):

@@ -22,6 +22,74 @@ EXPORT_CHUNK_SIZE = 500
 _SPREADSHEET_FORMULA_PREFIX = re.compile(r"^[\s\x00-\x1f]*[=+\-@]")
 
 
+def default_export_dir() -> str:
+    """내보내기 저장 대화상자의 초기 디렉터리(문서 폴더 우선)."""
+    try:
+        from PySide6.QtCore import QStandardPaths
+
+        documents = QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.DocumentsLocation
+        )
+        if documents and os.path.isdir(documents):
+            return os.path.abspath(documents)
+    except Exception:
+        pass
+    home = os.path.expanduser("~")
+    if home and os.path.isdir(home):
+        return os.path.abspath(home)
+    return os.path.abspath(os.getcwd())
+
+_EXPORT_FORMAT_EXTENSIONS = (
+    ("json", (".json",)),
+    ("markdown", (".md", ".markdown")),
+    ("csv", (".csv",)),
+)
+_EXPORT_DEFAULT_EXTENSION = {"json": ".json", "markdown": ".md", "csv": ".csv"}
+
+
+def _format_from_file_name(name: str) -> Optional[str]:
+    lowered = str(name or "").strip().lower()
+    for fmt, exts in _EXPORT_FORMAT_EXTENSIONS:
+        if any(lowered.endswith(ext) for ext in exts):
+            return fmt
+    return None
+
+
+def _format_from_filter_text(selected_filter: str) -> Optional[str]:
+    lowered = str(selected_filter or "").lower()
+    if "json" in lowered:
+        return "json"
+    if "markdown" in lowered or "*.md" in lowered:
+        return "markdown"
+    if "csv" in lowered:
+        return "csv"
+    return None
+
+
+def resolve_export_target(
+    fname: str, selected_filter: str = ""
+) -> tuple[str, str, bool]:
+    """저장 대화상자 결과에서 (형식, 최종 경로, 경로 확정 필요 여부)를 구한다.
+
+    알려진 형식 필터가 선택되면 그 형식을 우선하고, 확장자가 비었거나
+    필터와 충돌하면 필터 형식에 맞는 확장자로 바꾼 뒤 저장 전에 최종
+    경로를 사용자에게 확인하도록 needs_confirm=True를 반환한다.
+    """
+    name = str(fname or "").strip()
+    filter_format = _format_from_filter_text(selected_filter)
+    name_format = _format_from_file_name(name)
+    if filter_format is not None:
+        wanted_ext = _EXPORT_DEFAULT_EXTENSION[filter_format]
+        if name.lower().endswith(wanted_ext):
+            return filter_format, name, False
+        stem, _dot, _old_ext = name.rpartition(".")
+        base = stem if _dot and "/" not in _old_ext and "\\" not in _old_ext else name
+        return filter_format, base + wanted_ext, True
+    if name_format is not None:
+        return name_format, name, False
+    return "csv", name + ".csv", True
+
+
 def _dialogs_for(target: Any):
     return get_dialog_adapter(target)
 

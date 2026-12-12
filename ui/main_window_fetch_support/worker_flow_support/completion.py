@@ -184,6 +184,9 @@ class _FetchWorkerCompletionMixin:
                     new_count=notification_new_count,
                     new_items=notifiable_new_items,
                 )
+                self._record_sequential_result(
+                    keyword, status="success", new_count=new_count
+                )
                 self._sequential_new_count += new_count
                 self._sequential_added_count += added_count
                 self._sequential_dup_count += dup_count
@@ -208,6 +211,9 @@ class _FetchWorkerCompletionMixin:
                 self.progress.setVisible(False)
                 self.btn_refresh.setEnabled(True)
             else:
+                self._record_sequential_result(
+                    keyword, status="failed", reason=str(e)[:80]
+                )
                 self._on_sequential_fetch_done(keyword)
             self._schedule_tab_hydration(50)
 
@@ -289,6 +295,12 @@ class _FetchWorkerCompletionMixin:
             )
         else:
             logger.warning("Sequential refresh failed for '%s': %s", keyword, error_msg)
+            error_kind = str((normalized_error_meta or {}).get("kind", "") or "")
+            self._record_sequential_result(
+                keyword,
+                status="failed",
+                reason=self._sequential_failure_reason(error_kind, error_msg),
+            )
             self._on_sequential_fetch_done(keyword)
 
         error_kind = str(normalized_error_meta.get("kind", "") or "").strip()

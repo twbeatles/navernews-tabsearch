@@ -360,6 +360,108 @@ class TestFunctionalRisk20260511(unittest.TestCase):
             finally:
                 db.close()
 
+    def test_automation_expected_counts_exclude_already_applied_state(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db = _db(root / "news.db")
+            try:
+                db.upsert_news([_item(1, title="AI launch")], "AI", query_key="ai|")
+                db.update_status("https://example.com/1", "is_read", 1)
+                db.set_tags("https://example.com/1", ["자동"])
+                rows = db.fetch_news("AI", query_key="ai|")
+                dummy = _DummyAutomationMain(
+                    db,
+                    [
+                        {
+                            "name": "ai",
+                            "keywords": ["AI"],
+                            "add_tags": ["자동"],
+                            "mark_read": True,
+                            "mark_bookmark": True,
+                        }
+                    ],
+                )
+
+                result = dummy.apply_automation_rules_to_items(rows, dry_run=True)
+
+                self.assertEqual(result["matched"], 1)
+                self.assertEqual(result["tagged"], 0)
+                self.assertEqual(result["read"], 0)
+                self.assertEqual(result["bookmarked"], 1)
+            finally:
+                db.close()
+
+    def test_automation_evaluate_loop_honors_cancel_context(self):
+        from core.workers import JobCancelledError
+
+        class _CountingContext:
+            def __init__(self, allow_calls: int):
+                self.calls = 0
+                self.allow_calls = allow_calls
+
+            def check_cancelled(self):
+                self.calls += 1
+                if self.calls > self.allow_calls:
+                    raise JobCancelledError("cancelled")
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db = _db(root / "news.db")
+            try:
+                db.upsert_news(
+                    [_item(idx, title="AI launch") for idx in range(1, 251)],
+                    "AI",
+                    query_key="ai|",
+                )
+                rows = db.fetch_news("AI", query_key="ai|")
+                dummy = _DummyAutomationMain(
+                    db, [{"name": "ai", "keywords": ["AI"], "mark_read": True}]
+                )
+
+                with self.assertRaises(JobCancelledError):
+                    dummy.apply_automation_rules_to_items(
+                        rows, dry_run=True, context=_CountingContext(allow_calls=1)
+                    )
+
+                result = dummy.apply_automation_rules_to_items(
+                    rows, dry_run=True, context=_CountingContext(allow_calls=1000)
+                )
+                self.assertEqual(result["matched"], 250)
+            finally:
+                db.close()
+
+    def test_automation_repeat_apply_reports_zero_actual_changes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db = _db(root / "news.db")
+            try:
+                db.upsert_news([_item(1, title="AI launch")], "AI", query_key="ai|")
+                rules = [
+                    {
+                        "name": "ai",
+                        "keywords": ["AI"],
+                        "add_tags": ["자동"],
+                        "mark_read": True,
+                    }
+                ]
+                dummy = _DummyAutomationMain(db, rules)
+
+                first = dummy.apply_automation_rules_to_items(
+                    db.fetch_news("AI", query_key="ai|"), dry_run=False
+                )
+                self.assertEqual(first["apply_result"]["tagged"], 1)
+                self.assertEqual(first["apply_result"]["read"], 1)
+
+                second = dummy.apply_automation_rules_to_items(
+                    db.fetch_news("AI", query_key="ai|"), dry_run=False
+                )
+                self.assertEqual(second["matched"], 1)
+                self.assertNotIn("apply_result", second)
+                self.assertEqual(second["tagged"], 0)
+                self.assertEqual(second["read"], 0)
+            finally:
+                db.close()
+
     def test_current_scope_items_reads_full_db_scope_not_loaded_slice(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

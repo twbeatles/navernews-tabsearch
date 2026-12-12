@@ -24,6 +24,7 @@ from core.logging_setup import configure_logging
 from core.workers import (
     IterativeJobWorker,
     delete_qthread_when_finished,
+    retain_worker_until_finished,
 )
 
 configure_logging()
@@ -47,7 +48,13 @@ class AutomationRulesDialog(QDialog):
         self.refresh_callback = refresh_callback
         self.rules: List[Dict[str, Any]] = normalize_automation_rules(rules)
         self._apply_worker: Optional[IterativeJobWorker] = None
+        self._preview_worker: Optional[IterativeJobWorker] = None
         self._maintenance_started = False
+        # 규칙 편집 횟수. 미리보기 결과가 어느 판의 규칙으로 계산됐는지
+        # 추적해 오래된 예상 수치를 무효화한다.
+        self._preview_revision = 0
+        self._last_preview_revision: Optional[int] = None
+        self._last_preview_result: Optional[Dict[str, Any]] = None
         self.setWindowTitle("자동화 규칙")
         self.resize(860, 640)
 
@@ -116,10 +123,13 @@ class AutomationRulesDialog(QDialog):
         btn_preview = QPushButton("미리보기")
         btn_apply = QPushButton("현재 탭 전체 적용")
         btn_save = QPushButton("저장")
+        self.btn_cancel = QPushButton("취소")
+        self.btn_cancel.setVisible(False)
         btn_close = QPushButton("닫기")
         row.addWidget(btn_preview)
         row.addWidget(btn_apply)
         row.addWidget(btn_save)
+        row.addWidget(self.btn_cancel)
         row.addStretch()
         row.addWidget(btn_close)
         layout.addLayout(row)
@@ -133,6 +143,7 @@ class AutomationRulesDialog(QDialog):
         btn_preview.clicked.connect(self.preview)
         btn_apply.clicked.connect(self.apply_now)
         btn_save.clicked.connect(self.save)
+        self.btn_cancel.clicked.connect(self.cancel_running_job)
         btn_close.clicked.connect(self.accept)
         self.rule_list.currentRowChanged.connect(self.load_rule_to_form)
 
@@ -212,6 +223,13 @@ class AutomationRulesDialog(QDialog):
             "suppress_notification": self.chk_suppress_notification.isChecked(),
         }
 
+    def _bump_preview_revision(self) -> None:
+        self._preview_revision += 1
+        if self._last_preview_revision is not None:
+            self.status_label.setText(
+                "규칙이 변경되어 미리보기 결과가 오래되었습니다. 다시 실행해주세요."
+            )
+
     def save_form_to_selected(self, *, silent: bool = False) -> bool:
         index = self.selected_index()
         if index < 0:
@@ -228,6 +246,7 @@ class AutomationRulesDialog(QDialog):
         self.rules[index] = normalized[0]
         self.refresh_rule_list(select_row=index)
         self.sync_editor()
+        self._bump_preview_revision()
         return True
 
     def add_rule(self) -> None:
@@ -245,6 +264,7 @@ class AutomationRulesDialog(QDialog):
         )
         self.refresh_rule_list(select_row=len(self.rules) - 1)
         self.sync_editor()
+        self._bump_preview_revision()
 
     def delete_selected_rule(self) -> None:
         index = self.selected_index()
@@ -253,6 +273,7 @@ class AutomationRulesDialog(QDialog):
         del self.rules[index]
         self.refresh_rule_list(select_row=min(index, len(self.rules) - 1))
         self.sync_editor()
+        self._bump_preview_revision()
 
     def sync_editor(self) -> None:
         self.editor.setPlainText(json.dumps(self.rules, ensure_ascii=False, indent=2))
@@ -266,6 +287,7 @@ class AutomationRulesDialog(QDialog):
             self.rules = normalized
             self.refresh_rule_list(select_row=0 if self.rules else -1)
             self.sync_editor()
+            self._bump_preview_revision()
             QMessageBox.information(
                 self,
                 "자동화",
@@ -290,30 +312,105 @@ class AutomationRulesDialog(QDialog):
         except TypeError:
             return list(provider() or [])
 
+    @staticmethod
+    def _preview_summary(result: Dict[str, Any]) -> str:
+        return " / ".join(
+            [
+                f"검사 {result.get('total', 0)}개",
+                f"매칭 {result.get('matched', 0)}개",
+                f"예상 변경 태그 {result.get('tagged', 0)}개",
+                f"읽음 {result.get('read', 0)}개",
+                f"북마크 {result.get('bookmarked', 0)}개",
+                f"알림 억제 {result.get('suppressed', 0)}개(상태 변경 없음)",
+            ]
+        )
+
     def preview(self) -> None:
+        if self._preview_worker is not None or self._apply_worker is not None:
+            QMessageBox.information(
+                self, "자동화", "이미 미리보기나 적용이 진행 중입니다."
+            )
+            return
         try:
             rules = self.current_rules()
             if rules is None:
                 return
-            rows = self._scope_items()
-            result = self.apply_callback(rows, rules, dry_run=True)
-            QMessageBox.information(
-                self,
-                "자동화 미리보기",
-                " / ".join(
-                    [
-                        f"매칭 {result.get('matched', 0)}개",
-                        f"태그 {result.get('tagged', 0)}개",
-                        f"읽음 {result.get('read', 0)}개",
-                        f"북마크 {result.get('bookmarked', 0)}개",
-                        f"알림 억제 {result.get('suppressed', 0)}개",
-                    ]
-                ),
-            )
         except Exception as exc:
             QMessageBox.warning(
                 self, "자동화", f"규칙 미리보기에 실패했습니다.\n\n{exc}"
             )
+            return
+        revision = self._preview_revision
+
+        def job(context):
+            rows = self._scope_items(context)
+            context.report(
+                current=0, total=len(rows), message="자동화 미리보기 계산 중..."
+            )
+            result = self._apply_rules(rows, rules, dry_run=True, context=context)
+            context.report(
+                current=len(rows), total=len(rows), message="자동화 미리보기 완료"
+            )
+            result["total"] = len(rows)
+            return result
+
+        worker = IterativeJobWorker(job, parent=self)
+        self._preview_worker = worker
+        self.status_label.setText("현재 탭 범위 미리보기 계산 중... (취소 가능)")
+        self.btn_cancel.setVisible(True)
+
+        def on_progress(payload: Dict[str, Any]) -> None:
+            message = str((payload or {}).get("message", "") or "")
+            if message:
+                self.status_label.setText(f"{message} (취소 가능)")
+
+        def on_finished(result: Dict[str, Any]) -> None:
+            self._preview_worker = None
+            self._update_cancel_visibility()
+            self._last_preview_result = dict(result)
+            self._last_preview_revision = revision
+            summary = self._preview_summary(result)
+            self.status_label.setText(f"미리보기: {summary}")
+            QMessageBox.information(
+                self, "자동화 미리보기", f"현재 탭 범위\n{summary}"
+            )
+
+        def on_error(error_msg: str) -> None:
+            self._preview_worker = None
+            self._update_cancel_visibility()
+            self.status_label.setText("")
+            QMessageBox.warning(
+                self, "자동화", f"규칙 미리보기에 실패했습니다.\n\n{error_msg}"
+            )
+
+        def on_cancelled() -> None:
+            self._preview_worker = None
+            self._update_cancel_visibility()
+            self.status_label.setText("")
+            QMessageBox.information(self, "자동화", "미리보기를 취소했습니다.")
+
+        worker.progress.connect(on_progress)
+        worker.finished.connect(on_finished)
+        worker.error.connect(on_error)
+        worker.cancelled.connect(on_cancelled)
+        delete_qthread_when_finished(worker)
+        worker.start()
+
+    def _update_cancel_visibility(self) -> None:
+        running = any(
+            worker is not None and worker.isRunning()
+            for worker in (self._preview_worker, self._apply_worker)
+        )
+        self.btn_cancel.setVisible(running)
+
+    def cancel_running_job(self) -> None:
+        stopped = False
+        for worker in (self._preview_worker, self._apply_worker):
+            if worker is not None and worker.isRunning():
+                worker.stop()
+                stopped = True
+        if not stopped:
+            self.btn_cancel.setVisible(False)
 
     def _maintenance_parent(self) -> Optional[Any]:
         parent = self.parent()
@@ -346,6 +443,25 @@ class AutomationRulesDialog(QDialog):
             self.refresh_callback()
 
     def _apply_rules(
+        self,
+        rows: List[Dict[str, Any]],
+        rules: List[Dict[str, Any]],
+        dry_run: bool,
+        context: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        try:
+            return dict(
+                self.apply_callback(
+                    rows, rules, dry_run=dry_run, refresh=False, context=context
+                )
+            )
+        except TypeError as exc:
+            # 키워드 바인딩 실패가 아니면 내부 오류이므로 그대로 올린다.
+            if "unexpected keyword" not in str(exc):
+                raise
+            return self._apply_rules_without_context(rows, rules, dry_run)
+
+    def _apply_rules_without_context(
         self, rows: List[Dict[str, Any]], rules: List[Dict[str, Any]], dry_run: bool
     ) -> Dict[str, Any]:
         try:
@@ -361,9 +477,9 @@ class AutomationRulesDialog(QDialog):
         rules = self.current_rules()
         if rules is None:
             return
-        if self._apply_worker is not None:
+        if self._apply_worker is not None or self._preview_worker is not None:
             QMessageBox.information(
-                self, "자동화", "이미 현재 탭 전체 적용이 진행 중입니다."
+                self, "자동화", "이미 미리보기나 적용이 진행 중입니다."
             )
             return
         if not self._begin_apply_job():
@@ -372,7 +488,7 @@ class AutomationRulesDialog(QDialog):
         def job(context):
             rows = self._scope_items(context)
             context.report(current=0, total=len(rows), message="자동화 규칙 적용 중...")
-            result = self._apply_rules(rows, rules, dry_run=False)
+            result = self._apply_rules(rows, rules, dry_run=False, context=context)
             context.report(
                 current=len(rows), total=len(rows), message="자동화 규칙 적용 완료"
             )
@@ -381,30 +497,37 @@ class AutomationRulesDialog(QDialog):
 
         worker = IterativeJobWorker(job, parent=self)
         self._apply_worker = worker
-        self.status_label.setText("현재 탭 전체 적용 중...")
+        self.status_label.setText("현재 탭 전체 적용 중... (쓰기 시작 전 취소 가능)")
+        self.btn_cancel.setVisible(True)
 
         def on_finished(result: Dict[str, Any]) -> None:
             self._apply_worker = None
+            self._update_cancel_visibility()
             self.save_callback(rules)
-            self._finish_apply_job(int(result.get("matched", 0) or 0))
-            self.status_label.setText("")
-            QMessageBox.information(
-                self,
-                "자동화",
-                " / ".join(
-                    [
-                        f"검사 {result.get('total', 0)}개",
-                        f"매칭 {result.get('matched', 0)}개",
-                        f"태그 {result.get('tagged', 0)}개",
-                        f"읽음 {result.get('read', 0)}개",
-                        f"북마크 {result.get('bookmarked', 0)}개",
-                        f"알림 억제 {result.get('suppressed', 0)}개",
-                    ]
-                ),
+            # 적용 결과는 DB가 실제로 바꾼 건수를 사용한다. 알림 억제는
+            # DB 쓰기가 없으므로 상태 변경 건수에 포함하지 않는다.
+            applied = result.get("apply_result") or {}
+            actual_tagged = int(applied.get("tagged", 0) or 0)
+            actual_read = int(applied.get("read", 0) or 0)
+            actual_bookmarked = int(applied.get("bookmarked", 0) or 0)
+            actual_total = actual_tagged + actual_read + actual_bookmarked
+            self._finish_apply_job(actual_total)
+            summary = " / ".join(
+                [
+                    f"검사 {result.get('total', 0)}개",
+                    f"매칭 {result.get('matched', 0)}개",
+                    f"실제 변경 태그 {actual_tagged}개",
+                    f"읽음 {actual_read}개",
+                    f"북마크 {actual_bookmarked}개",
+                    f"알림 억제 {result.get('suppressed', 0)}개(상태 변경 없음)",
+                ]
             )
+            self.status_label.setText(f"적용 완료: {summary}")
+            QMessageBox.information(self, "자동화", summary)
 
         def on_error(error_msg: str) -> None:
             self._apply_worker = None
+            self._update_cancel_visibility()
             self._finish_apply_job(0)
             self.status_label.setText("")
             QMessageBox.warning(
@@ -413,6 +536,7 @@ class AutomationRulesDialog(QDialog):
 
         def on_cancelled() -> None:
             self._apply_worker = None
+            self._update_cancel_visibility()
             self._finish_apply_job(0)
             self.status_label.setText("")
             QMessageBox.information(self, "자동화", "규칙 적용을 취소했습니다.")
@@ -438,9 +562,33 @@ class AutomationRulesDialog(QDialog):
         except Exception as exc:
             QMessageBox.warning(self, "자동화", f"규칙 저장에 실패했습니다.\n\n{exc}")
 
+    def _stop_dialog_workers(self) -> None:
+        # 실행 중인 워커와 함께 대화상자가 삭제되면 QThread가 실행 중
+        # 삭제되어 비정상 종료할 수 있다. 중단 요청 후 남은 스레드는
+        # 부모를 떼어 유지했다가 종료 시점에 정리한다.
+        workers = [
+            worker
+            for worker in (self._preview_worker, self._apply_worker)
+            if worker is not None
+        ]
+        for worker in workers:
+            try:
+                if worker.isRunning():
+                    worker.stop()
+            except Exception:
+                pass
+        for worker in workers:
+            try:
+                if worker.isRunning() and not worker.wait(1000):
+                    worker.setParent(None)
+                    retain_worker_until_finished(worker)
+            except Exception:
+                pass
+        self._preview_worker = None
+        self._apply_worker = None
+
     def closeEvent(self, event: QCloseEvent) -> None:
-        if self._apply_worker is not None and self._apply_worker.isRunning():
-            self._apply_worker.stop()
+        self._stop_dialog_workers()
         super().closeEvent(event)
 
 

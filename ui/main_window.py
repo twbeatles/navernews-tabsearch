@@ -3,7 +3,7 @@ import os
 import sys
 import traceback
 from collections import deque
-from typing import Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import QMutex, QTimer
 from PySide6.QtWidgets import QMainWindow, QMessageBox
@@ -155,6 +155,9 @@ class MainApp(
             self._sequential_new_count = 0
             self._sequential_added_count = 0
             self._sequential_dup_count = 0
+            self._sequential_tab_results: Dict[str, Dict[str, Any]] = {}
+            self._sequential_finalized: set[str] = set()
+            self._last_sequential_report: List[Dict[str, Any]] = []
             self._last_fetch_request_ts: Dict[str, float] = {}
             self._fetch_dedupe_notified_keys: set[str] = set()
             self._fetch_dedupe_window_sec = 10.0

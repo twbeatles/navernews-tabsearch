@@ -64,9 +64,14 @@ class _MainWindowSetupShellMixin:
         self.btn_manage.setToolTip("내보내기, 통계, 태그·규칙 관리, 백업, 설정")
         self.manage_menu = QMenu(self.btn_manage)
         self.action_export = self._add_menu_action(
-            self.manage_menu, "현재 탭 내보내기 (CSV)\tCtrl+S"
+            self.manage_menu, "현재 탭 내보내기 (CSV·Markdown·JSON)\tCtrl+S"
         )
         self.action_stats = self._add_menu_action(self.manage_menu, "통계")
+        self.action_last_refresh = self._add_menu_action(
+            self.manage_menu, "최근 새로고침 결과"
+        )
+        self.group_refresh_menu = self.manage_menu.addMenu("그룹 새로고침")
+        self.group_refresh_menu.aboutToShow.connect(self._rebuild_group_refresh_menu)
         self.manage_menu.addSeparator()
         self.action_tags = self._add_menu_action(
             self.manage_menu, "태그 관리\tCtrl+Shift+T"
@@ -119,6 +124,7 @@ class _MainWindowSetupShellMixin:
         self.btn_add.clicked.connect(self.add_tab_dialog)
         self.action_export.triggered.connect(self.export_data)
         self.action_stats.triggered.connect(self.show_stats_analysis)
+        self.action_last_refresh.triggered.connect(self.show_last_sequential_results)
         self.action_tags.triggered.connect(self.show_tag_manager)
         self.action_rules.triggered.connect(self.show_automation_rules)
         self.action_aliases.triggered.connect(self.show_publisher_aliases)

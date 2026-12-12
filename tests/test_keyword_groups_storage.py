@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from core.config_store import default_config, load_config_file, save_config_file_atomic
-from core.keyword_groups import KeywordGroupManager
+from core.keyword_groups import KeywordGroupManager, select_group_refresh_targets
 
 
 class TestKeywordGroupStorage(unittest.TestCase):
@@ -65,3 +65,30 @@ class TestKeywordGroupStorage(unittest.TestCase):
 
             loaded = load_config_file(str(cfg))
             self.assertEqual(loaded["keyword_groups"]["시장"], ["AI", "경제", "증시"])
+
+
+class TestSelectGroupRefreshTargets(unittest.TestCase):
+    def test_open_and_missing_are_split(self):
+        targets, missing = select_group_refresh_targets(
+            ["AI", "닫힌탭"], ["AI", "증시"]
+        )
+        self.assertEqual(targets, ["AI"])
+        self.assertEqual(missing, ["닫힌탭"])
+
+    def test_same_canonical_key_is_deduplicated(self):
+        targets, _missing = select_group_refresh_targets(
+            ["AI", "AI "], ["AI", "AI "], canonical_key_of=lambda keyword: "ai|"
+        )
+        self.assertEqual(targets, ["AI"])
+
+    def test_different_excludes_stay_separate(self):
+        targets, _missing = select_group_refresh_targets(
+            ["AI -광고", "AI -채용"],
+            ["AI -광고", "AI -채용"],
+            canonical_key_of=lambda keyword: keyword,
+        )
+        self.assertEqual(targets, ["AI -광고", "AI -채용"])
+
+    def test_empty_inputs(self):
+        self.assertEqual(select_group_refresh_targets([], ["AI"]), ([], []))
+        self.assertEqual(select_group_refresh_targets(["AI"], []), ([], ["AI"]))

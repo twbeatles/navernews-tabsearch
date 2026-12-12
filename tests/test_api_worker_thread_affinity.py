@@ -43,8 +43,12 @@ class _ThreadedFakeApiWorker(QObject):
 
 class _ThreadedSequentialMain(_SequentialStallMain):
     def __init__(self):
+        from test_sequential_refresh_stall import _FakeTab
+
         super().__init__()
-        self.tabs = _FakeTabs([object()])
+        self.tabs = _FakeTabs(
+            [object(), _FakeTab("AI"), _FakeTab("B"), _FakeTab("C")]
+        )
         self.callback_threads = []
         self.fetched_keywords = []
         self.finished_chain = False

@@ -44,6 +44,23 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _is_truthy_flag(value: Any) -> bool:
+    """DB 상태 플래그(is_read/is_bookmarked) 해석. 없으면 False."""
+    try:
+        return int(value or 0) != 0
+    except (TypeError, ValueError):
+        return bool(value)
+
+
+def _existing_tag_set(raw_tags: Any) -> set:
+    """기사 행의 태그를 소문자 집합으로 정규화한다."""
+    if isinstance(raw_tags, (list, tuple, set)):
+        parts = [str(tag) for tag in raw_tags]
+    else:
+        parts = str(raw_tags or "").split(",")
+    return {part.strip().casefold() for part in parts if part.strip()}
+
+
 def _format_bytes(num_bytes: int) -> str:
     size = float(max(0, int(num_bytes or 0)))
     for unit in ("B", "KB", "MB", "GB"):
@@ -236,6 +253,7 @@ class _MainWindowAnalysisMixin:
         *,
         dry_run: bool = False,
         refresh: bool = True,
+        context: Optional[Any] = None,
     ) -> Dict[str, Any]:
         normalized_rules = normalize_automation_rules(
             rules if rules is not None else getattr(self, "automation_rules", [])
@@ -255,7 +273,16 @@ class _MainWindowAnalysisMixin:
         db = self._require_db()
         mutations: List[Dict[str, Any]] = []
         actions_by_link: Dict[str, Any] = {}
-        for item in items:
+        check_cancelled = getattr(context, "check_cancelled", None)
+        for index, item in enumerate(items):
+            # 규칙 평가는 동기 루프라서 범위 읽기와 달리 취소 지점이 없다.
+            # 장시간 평가 중에도 취소가 반영되도록 주기적으로 확인한다.
+            if (
+                check_cancelled is not None
+                and index % 200 == 0
+                and callable(check_cancelled)
+            ):
+                check_cancelled()
             actions = evaluate_automation_rules(
                 item, normalized_rules, publisher_aliases=aliases
             )
@@ -265,22 +292,38 @@ class _MainWindowAnalysisMixin:
             link = str(item.get("link", "") or "").strip()
             if not link:
                 continue
-            if actions.add_tags:
-                result["tagged"] += 1
-            if actions.mark_read:
-                result["read"] += 1
-            if actions.mark_bookmark:
-                result["bookmarked"] += 1
+            # 예상·실제 변경 건수는 현재 상태와 비교한다. 이미 읽었거나
+            # 북마크된 기사, 이미 붙은 태그는 변경 건수에서 제외한다.
+            existing_tags = _existing_tag_set(item.get("tags"))
+            new_tags = [
+                tag
+                for tag in actions.add_tags
+                if str(tag).casefold() not in existing_tags
+            ]
+            would_read = bool(actions.mark_read) and not _is_truthy_flag(
+                item.get("is_read")
+            )
+            would_bookmark = bool(actions.mark_bookmark) and not _is_truthy_flag(
+                item.get("is_bookmarked")
+            )
             if actions.suppress_notification:
                 result["suppressed"] += 1
                 result["suppressed_links"].append(link)
+            if not (new_tags or would_read or would_bookmark):
+                continue
+            if new_tags:
+                result["tagged"] += 1
+            if would_read:
+                result["read"] += 1
+            if would_bookmark:
+                result["bookmarked"] += 1
             if dry_run:
                 continue
             mutation = {
                 "link": link,
-                "add_tags": list(actions.add_tags),
-                "mark_read": bool(actions.mark_read),
-                "mark_bookmark": bool(actions.mark_bookmark),
+                "add_tags": list(new_tags),
+                "mark_read": bool(would_read),
+                "mark_bookmark": bool(would_bookmark),
             }
             mutations.append(mutation)
             actions_by_link[link] = actions

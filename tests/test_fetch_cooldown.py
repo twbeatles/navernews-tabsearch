@@ -72,6 +72,47 @@ class _DummyFetchMain:
             self, *args, **kwargs
         )
 
+    def _record_sequential_result(self, keyword, *, status, new_count=0, reason=""):
+        from ui.main_window_fetch_support.refresh_flow import (
+            _MainWindowRefreshFlowMixin,
+        )
+
+        return cast(Any, _MainWindowRefreshFlowMixin)._record_sequential_result(
+            cast(Any, self),
+            keyword,
+            status=status,
+            new_count=new_count,
+            reason=reason,
+        )
+
+    @staticmethod
+    def _sequential_failure_reason(error_kind, error_msg):
+        from ui.main_window_fetch_support.refresh_flow import (
+            _MainWindowRefreshFlowMixin,
+        )
+
+        return _MainWindowRefreshFlowMixin._sequential_failure_reason(
+            error_kind, error_msg
+        )
+
+    def _process_next_refresh(self):
+        from ui.main_window_fetch_support.refresh_flow import (
+            _MainWindowRefreshFlowMixin,
+        )
+
+        return cast(Any, _MainWindowRefreshFlowMixin)._process_next_refresh(
+            cast(Any, self)
+        )
+
+    def _sequential_finish_counts(self):
+        from ui.main_window_fetch_support.refresh_flow import (
+            _MainWindowRefreshFlowMixin,
+        )
+
+        return cast(Any, _MainWindowRefreshFlowMixin)._sequential_finish_counts(
+            cast(Any, self)
+        )
+
     def _maybe_warn_worker_cleanup_diag(self, timeout_count, *, threshold=5):
         return cast(Any, _FetchWorkerCompletionMixin)._maybe_warn_worker_cleanup_diag(
             self, timeout_count, threshold=threshold
@@ -134,6 +175,13 @@ class _DummyFetchMain:
         self._worker_cleanup_diag_shown = False
         self.client_id = "valid-client-id"
         self.client_secret = "valid-client-secret"
+        self._sequential_tab_results = {}
+        self._sequential_finalized = set()
+        self._last_sequential_report = []
+        self._sequential_refresh_active = False
+        self._pending_refresh_keywords = []
+        self._current_refresh_idx = 0
+        self._total_refresh_count = 0
 
     def is_maintenance_mode_active(self):
         return False
@@ -308,6 +356,9 @@ class _DummyFetchDoneMain(_DummyFetchMain):
     def __init__(self):
         super().__init__()
         self.visible = False
+        self._sequential_tab_results = {}
+        self._sequential_finalized = set()
+        self._last_sequential_report = []
         self._tab = _DummyTab("AI launch")
         self.tray_notifications = []
         self.tooltip_updates = 0
@@ -734,16 +785,24 @@ class TestFetchCooldown(unittest.TestCase):
         dummy._sequential_new_count = 2
         dummy._sequential_added_count = 1
         dummy._sequential_dup_count = 1
+        cast(Any, _MainWindowFetchMixin)._record_sequential_result(
+            cast(Any, dummy), "AI launch", status="success", new_count=2
+        )
 
         dummy._finish_sequential_refresh()
 
         self.assertFalse(dummy._sequential_refresh_active)
         self.assertEqual(
-            dummy.toasts[-1], "총 1개 탭 새로고침 완료 (2건 새 링크, 1건 중복)"
+            dummy.toasts[-1],
+            "총 1개 탭 새로고침 완료 (성공 1·실패 0·건너뜀 0, 2건 새 링크, 1건 중복)",
         )
         self.assertEqual(
             dummy.status_bar.messages[-1],
-            "총 1개 탭 새로고침 완료 (2건 새 링크, 1건 중복)",
+            "총 1개 탭 새로고침 완료 (성공 1·실패 0·건너뜀 0, 2건 새 링크, 1건 중복)",
+        )
+        self.assertEqual(
+            dummy._last_sequential_report,
+            [{"keyword": "AI launch", "status": "성공", "detail": "2건 새 링크"}],
         )
         self.assertEqual(
             dummy.desktop_notifications[-1],
@@ -752,6 +811,105 @@ class TestFetchCooldown(unittest.TestCase):
         self.assertEqual(dummy.apply_refresh_calls, 1)
         self.assertEqual(dummy._fts_resume_delays, [250])
         self.assertIn(50, dummy.hydration_delays)
+
+
+class TestSequentialRefreshResults(unittest.TestCase):
+    def test_record_finalizes_each_keyword_once(self):
+        dummy = _DummyFetchDoneMain()
+        record = cast(Any, _MainWindowFetchMixin)._record_sequential_result
+        record(cast(Any, dummy), "AI", status="failed", reason="네트워크 오류")
+        record(cast(Any, dummy), "AI", status="success", new_count=5)
+        self.assertEqual(
+            dummy._sequential_tab_results["AI"],
+            {"status": "failed", "new_count": 0, "reason": "네트워크 오류"},
+        )
+
+    def test_success_with_zero_new_links_is_still_success(self):
+        dummy = _DummyFetchDoneMain()
+        dummy._pending_refresh_keywords = ["AI launch"]
+        dummy._total_refresh_count = 1
+        dummy.on_fetch_done(
+            {
+                "new_items": [],
+                "new_count": 0,
+                "added_count": 0,
+                "dup_count": 0,
+                "total": 1,
+                "filtered": 0,
+            },
+            "AI launch",
+            is_more=False,
+            is_sequential=True,
+        )
+        self.assertEqual(
+            dummy._sequential_tab_results["AI launch"]["status"], "success"
+        )
+        dummy._finish_sequential_refresh()
+        self.assertIn("성공 1·실패 0·건너뜀 0", dummy.toasts[-1])
+        self.assertEqual(
+            dummy._last_sequential_report,
+            [{"keyword": "AI launch", "status": "성공", "detail": "새 링크 없음"}],
+        )
+
+    def test_error_records_failure_reason_and_advances(self):
+        dummy = _DummyFetchDoneMain()
+        dummy._pending_refresh_keywords = ["gone-tab"]
+        dummy.on_fetch_error(
+            "API 인증에 실패했습니다.",
+            "gone-tab",
+            is_sequential=True,
+            error_meta={"kind": "auth_error"},
+        )
+        self.assertEqual(
+            dummy._sequential_tab_results["gone-tab"]["status"], "failed"
+        )
+        self.assertEqual(
+            dummy._sequential_refresh_done_keywords, ["gone-tab"]
+        )
+
+    def test_failure_reason_mapping(self):
+        reason = _MainWindowFetchMixin._sequential_failure_reason
+        self.assertEqual(reason("auth_error", "x"), "API 인증 오류")
+        self.assertEqual(reason("rate_limit", "x"), "API 호출 제한")
+        self.assertEqual(reason("timeout", "x"), "네트워크 오류")
+        self.assertEqual(reason("db_write_error", "x"), "DB 오류")
+        self.assertEqual(
+            reason("unknown", "API 요청을 완료하지 못했습니다."),
+            "API 요청을 완료하지 못했습니다.",
+        )
+
+    def test_process_next_refresh_skips_missing_tab(self):
+        dummy = _DummyFetchMain()
+        dummy._sequential_refresh_active = True
+        dummy._pending_refresh_keywords = ["gone-tab", "AI launch"]
+        dummy._current_refresh_idx = 0
+        dummy._total_refresh_count = 2
+        dummy._process_next_refresh()
+        self.assertEqual(dummy._current_refresh_idx, 1)
+        self.assertEqual(
+            dummy._sequential_tab_results["gone-tab"]["status"], "skipped"
+        )
+
+    def test_unattempted_keywords_are_reported_as_skipped(self):
+        dummy = _DummyFetchDoneMain()
+        dummy._pending_refresh_keywords = ["AI launch", "gone-tab"]
+        dummy._total_refresh_count = 2
+        cast(Any, _MainWindowFetchMixin)._record_sequential_result(
+            cast(Any, dummy), "AI launch", status="success", new_count=1
+        )
+        dummy._finish_sequential_refresh()
+        self.assertIn("성공 1·실패 0·건너뜀 0", dummy.toasts[-1])
+        self.assertEqual(
+            dummy._last_sequential_report,
+            [
+                {"keyword": "AI launch", "status": "성공", "detail": "1건 새 링크"},
+                {
+                    "keyword": "gone-tab",
+                    "status": "건너뜀",
+                    "detail": "시도하지 못했습니다.",
+                },
+            ],
+        )
 
 
 if __name__ == "__main__":

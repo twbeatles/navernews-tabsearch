@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Dict
 
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
 
 from ui.main_window_io_support.exports import (
     _dialogs_for,
+    default_export_dir,
     export_items_to_csv,
     export_items_to_json,
     export_items_to_markdown,
@@ -22,6 +24,7 @@ from ui.main_window_io_support.exports import (
     export_scope_to_json,
     export_scope_to_markdown,
     import_bookmarks_notes_from_csv,
+    resolve_export_target,
 )
 
 logger = logging.getLogger(__name__)
@@ -64,7 +67,7 @@ class _MainWindowDataIOMixin:
             logger.warning("UI sync after DB maintenance failed: %s", e)
 
     def export_data(self: MainApp):
-        """Export the current tab's rows as CSV or Markdown."""
+        """현재 탭의 필터 전체 결과를 CSV·Markdown·JSON 중 선택한 형식으로 저장한다."""
         dialogs = _dialogs_for(self)
         export_worker = getattr(self, "_export_worker", None)
         if export_worker is not None and export_worker.isRunning():
@@ -88,10 +91,11 @@ class _MainWindowDataIOMixin:
 
         keyword = cur_widget.keyword
         safe_keyword = ValidationUtils.safe_filename_component(keyword, fallback="news")
-        default_name = (
-            f"{safe_keyword}_뉴스_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+        default_name = os.path.join(
+            default_export_dir(),
+            f"{safe_keyword}_뉴스_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
         )
-        fname, _ = dialogs.get_save_file_name(
+        fname, selected_filter = dialogs.get_save_file_name(
             self,
             "데이터 내보내기",
             default_name,
@@ -99,13 +103,15 @@ class _MainWindowDataIOMixin:
         )
         if not fname:
             return
-        fname_lower = str(fname).lower()
-        if fname_lower.endswith(".json"):
-            export_format = "json"
-        elif fname_lower.endswith(".md"):
-            export_format = "markdown"
-        else:
-            export_format = "csv"
+        export_format, fname, needs_confirm = resolve_export_target(
+            fname, selected_filter
+        )
+        if needs_confirm and not dialogs.ask_yes_no(
+            self,
+            "데이터 내보내기",
+            f"다음 파일로 {export_format.upper()} 형식으로 저장합니다.\n\n{fname}\n\n계속할까요?",
+        ):
+            return
 
         scope_builder = getattr(cur_widget, "_build_query_scope", None)
         if callable(scope_builder):

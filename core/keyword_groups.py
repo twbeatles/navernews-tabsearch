@@ -1,6 +1,6 @@
 import logging
 import os
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 from core.config_store import load_config_file, save_primary_config_file
 from core.constants import CONFIG_FILE
@@ -215,3 +215,35 @@ class KeywordGroupManager:
             if keyword in keywords:
                 return group
         return None
+
+
+def select_group_refresh_targets(
+    group_keywords: List[str],
+    open_keywords: List[str],
+    canonical_key_of: Optional[Callable[[str], str]] = None,
+) -> Tuple[List[str], List[str]]:
+    """그룹 새로고침 대상을 현재 열린 탭과의 교집합으로 구한다.
+
+    닫힌 탭은 자동 생성하지 않고 missing으로 돌려준다. canonical fetch
+    key가 같은 항목은 첫 번째만 남기되, 제외어가 달라 key가 다르면
+    별도 탭으로 유지한다.
+    """
+    ordered_open = list(dict.fromkeys(open_keywords or []))
+    open_set = set(ordered_open)
+    missing = [k for k in (group_keywords or []) if k not in open_set]
+    resolved: List[str] = []
+    seen_keys = set()
+    for keyword in group_keywords or []:
+        if keyword not in open_set:
+            continue
+        if callable(canonical_key_of):
+            try:
+                fetch_key = canonical_key_of(keyword)
+            except Exception:
+                fetch_key = ""
+            if fetch_key:
+                if fetch_key in seen_keys:
+                    continue
+                seen_keys.add(fetch_key)
+        resolved.append(keyword)
+    return resolved, missing
