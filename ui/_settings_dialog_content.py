@@ -127,6 +127,9 @@ class _SettingsDialogContentMixin:
 
         self.lbl_quota = QLabel("오늘 API 호출: - / 25,000건")
         self.lbl_quota.setWordWrap(True)
+        self.lbl_quota_hint = self._hint_label(
+            "※ '키 확인' 1회도 오늘 API 호출 한도(25,000건)에 포함됩니다."
+        )
 
         form.addWidget(QLabel("Client ID:"), 0, 0)
         form.addWidget(self.txt_id, 0, 1, 1, 2)
@@ -136,6 +139,7 @@ class _SettingsDialogContentMixin:
         form.addWidget(btn_get_key, 3, 0, 1, 2)
         form.addWidget(self.btn_validate, 3, 2)
         form.addWidget(self.lbl_quota, 4, 0, 1, 3)
+        form.addWidget(self.lbl_quota_hint, 5, 0, 1, 3)
 
         group.setLayout(form)
         self._refresh_quota_label()

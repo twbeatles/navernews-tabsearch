@@ -553,6 +553,10 @@ class TestBackupContainmentResolvesReparsePoints(unittest.TestCase):
             ["cmd", "/c", "mklink", "/J", link, outside],
             capture_output=True,
             text=True,
+            # mklink prints in the console code page (e.g. CP949); decoding
+            # it as UTF-8 raises UnicodeDecodeError in the reader thread.
+            encoding="utf-8",
+            errors="replace",
         )
         if created.returncode != 0:
             self.skipTest(f"could not create a junction: {created.stderr.strip()}")

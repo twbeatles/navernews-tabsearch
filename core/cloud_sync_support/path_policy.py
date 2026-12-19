@@ -33,6 +33,16 @@ def _is_relative_to(child: str, parent: str) -> bool:
         child_path.relative_to(parent_path)
         return True
     except Exception:
+        pass
+    # Defence in depth: abspath does not resolve directory junctions or
+    # symlinks, so a reparse point can hide an overlap that the abspath
+    # comparison above misses. Compare the fully resolved paths as well.
+    try:
+        child_real = Path(os.path.realpath(child))
+        parent_real = Path(os.path.realpath(parent))
+        child_real.relative_to(parent_real)
+        return True
+    except Exception:
         return False
 
 

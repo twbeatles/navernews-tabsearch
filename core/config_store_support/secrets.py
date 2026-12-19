@@ -164,12 +164,16 @@ def client_secret_uses_plain_storage(settings: Mapping[str, Any]) -> bool:
 
 
 def should_warn_plain_client_secret_storage(settings: Mapping[str, Any]) -> bool:
-    if _is_windows_platform():
-        return False
     if not client_secret_uses_plain_storage(settings):
         return False
     plain = str(settings.get("client_secret", "") or "").strip()
     encrypted = str(settings.get("client_secret_enc", "") or "").strip()
+    if _is_windows_platform():
+        # DPAPI is expected on Windows: warn only when the secret is stored
+        # as plaintext with no encrypted payload (DPAPI failure or a legacy
+        # file that has not been migrated yet). An existing encrypted payload
+        # migrates on the next save, so it stays silent.
+        return bool(plain) and not bool(encrypted)
     return bool(plain or encrypted)
 
 

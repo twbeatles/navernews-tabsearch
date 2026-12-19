@@ -55,6 +55,8 @@ class _DummySession:
 
 
 class _DummyParent:
+    _api_quota: Any = None
+
     def __init__(self, session: _DummySession):
         self.session = session
         self.create_http_session_calls = 0
@@ -62,6 +64,15 @@ class _DummyParent:
     def create_http_session(self):
         self.create_http_session_calls += 1
         return self.session
+
+
+class _CountingQuotaTracker:
+    def __init__(self):
+        self.calls = 0
+
+    def record_call(self, count: int = 1):
+        self.calls += max(0, int(count or 0))
+        return self.calls, 0
 
 
 class _ValidationDialog:
@@ -90,6 +101,11 @@ class _ValidationDialog:
             client_id,
             client_secret,
             timeout=timeout,
+        )
+
+    def _record_parent_quota_call(self):
+        return cast(Any, _SettingsDialogTasksMixin)._record_parent_quota_call(
+            cast(Any, self)
         )
 
 
@@ -155,6 +171,19 @@ class TestSettingsValidationHttpPolicy(unittest.TestCase):
         self.assertEqual(result["error_kind"], "auth_error")
         self.assertEqual(result["error_code"], "200")
         self.assertIn("Authentication Failed", result["error_message"])
+
+    def test_validation_call_counts_against_daily_quota(self):
+        # ISSUE-002: documented behavior — one key check consumes one call
+        # of the daily 25,000 budget, success or failure alike.
+        session = _DummySession(response=_DummyResponse(200))
+        parent = _DummyParent(session)
+        parent._api_quota = _CountingQuotaTracker()
+        dialog = _ValidationDialog(parent=parent)
+
+        result = dialog._run_api_validation_request("id", "secret", timeout=15)
+
+        self.assertEqual(result["status_code"], 200)
+        self.assertEqual(parent._api_quota.calls, 1)
 
     def test_validation_timeout_returns_timeout_kind_and_closes_session(self):
         session = _DummySession(raises=requests.Timeout("slow"))

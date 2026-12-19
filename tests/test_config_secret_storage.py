@@ -20,12 +20,12 @@ class TestConfigSecretStorage(unittest.TestCase):
         self.assertIn("client_secret_enc", app_settings)
         self.assertIn("client_secret_storage", app_settings)
 
-    def test_should_warn_plain_client_secret_storage_on_non_windows(self):
+    def test_should_warn_plain_client_secret_storage(self):
         from core.config_store_support.secrets import (
             should_warn_plain_client_secret_storage,
         )
 
-        settings = {
+        plain_only = {
             "client_secret": "plain-secret",
             "client_secret_enc": "",
             "client_secret_storage": "plain",
@@ -33,11 +33,52 @@ class TestConfigSecretStorage(unittest.TestCase):
         with mock.patch(
             "core.config_store_support.secrets._is_windows_platform", return_value=False
         ):
-            self.assertTrue(should_warn_plain_client_secret_storage(settings))
+            self.assertTrue(should_warn_plain_client_secret_storage(plain_only))
+        with mock.patch(
+            "core.config_store_support.secrets._is_windows_platform", return_value=True
+        ):
+            # ISSUE-001: on Windows a plaintext secret with no encrypted
+            # payload (DPAPI failure or unmigrated legacy file) must warn.
+            self.assertTrue(should_warn_plain_client_secret_storage(plain_only))
+
+    def test_windows_stays_silent_when_encrypted_payload_exists(self):
+        from core.config_store_support.secrets import (
+            should_warn_plain_client_secret_storage,
+        )
+
+        settings = {
+            "client_secret": "legacy-plain",
+            "client_secret_enc": "ENC_PAYLOAD",
+            "client_secret_storage": "plain",
+        }
         with mock.patch(
             "core.config_store_support.secrets._is_windows_platform", return_value=True
         ):
             self.assertFalse(should_warn_plain_client_secret_storage(settings))
+
+    def test_dpapi_failure_falls_back_to_plain_and_warns_on_windows(self):
+        from core.config_store_support import secrets as secrets_module
+        from core.config_store_support.secrets import (
+            should_warn_plain_client_secret_storage,
+        )
+
+        with mock.patch.object(
+            secrets_module, "_is_windows_platform", return_value=True
+        ):
+            with mock.patch.object(
+                secrets_module, "_dpapi_encrypt_text", return_value=""
+            ):
+                payload = secrets_module.encode_client_secret_for_storage("s3cret")
+                self.assertEqual(payload["client_secret_storage"], "plain")
+                self.assertTrue(
+                    should_warn_plain_client_secret_storage(
+                        {
+                            "client_secret": payload["client_secret"],
+                            "client_secret_enc": payload["client_secret_enc"],
+                            "client_secret_storage": payload["client_secret_storage"],
+                        }
+                    )
+                )
 
     def test_encode_client_secret_plain_off_windows(self):
         with mock.patch("core.config_store._is_windows_platform", return_value=False):

@@ -501,6 +501,44 @@ class TestCloudSync(unittest.TestCase):
             )
         )
 
+    def test_cloud_sync_conflict_detects_reparse_point_overlap(self):
+        # ISSUE-003: a junction/symlink must not hide an overlap that the
+        # abspath comparison misses.
+        import os
+        import subprocess
+        import sys
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            data_dir = root / "data"
+            store = data_dir / "store"
+            store.mkdir(parents=True)
+            outside = root / "outside"
+            outside.mkdir()
+            link = outside / "cloud"
+
+            if sys.platform == "win32":
+                created = subprocess.run(
+                    ["cmd", "/c", "mklink", "/J", str(link), str(store)],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+                if created.returncode != 0:
+                    self.skipTest("could not create a junction for the test")
+            else:
+                try:
+                    os.symlink(str(store), str(link))
+                except OSError as exc:
+                    self.skipTest(f"could not create a symlink for the test: {exc}")
+
+            runtime_paths = get_runtime_paths(data_dir=str(data_dir))
+            self.assertTrue(
+                cloud_sync_path_conflicts_with_runtime(str(link), runtime_paths),
+                "a reparse point resolving inside the runtime data dir must conflict",
+            )
+
     def test_create_cloud_snapshot_rejects_empty_sync_dir(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
