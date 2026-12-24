@@ -44,9 +44,10 @@ class KeywordGroupDialog(QDialog):
 
         # 설명
         info = QLabel(
-            "키워드를 그룹(폴더)으로 정리하여 관리할 수 있습니다. 변경 내용은 저장 시에만 반영됩니다."
+            "탭을 그룹으로 묶으면 더보기 → 그룹 새로고침에서 한꺼번에 새로고침할 수 있습니다. 변경 내용은 저장을 눌러야 반영됩니다."
         )
         info.setObjectName("Hint")
+        info.setWordWrap(True)
         layout.addWidget(info)
 
         # 그룹 관리 영역
@@ -74,11 +75,11 @@ class KeywordGroupDialog(QDialog):
         # 중앙: 버튼
         center_layout = QVBoxLayout()
         center_layout.addStretch()
-        self.btn_add_to_group = QPushButton("")
-        self.btn_add_to_group.setFixedWidth(40)
+        self.btn_add_to_group = QPushButton("그룹에 추가")
+        self.btn_add_to_group.setToolTip("선택한 미분류 키워드를 왼쪽 그룹에 넣습니다")
         self.btn_add_to_group.clicked.connect(self.add_keyword_to_group)
-        self.btn_remove_from_group = QPushButton("")
-        self.btn_remove_from_group.setFixedWidth(40)
+        self.btn_remove_from_group = QPushButton("그룹에서 제거")
+        self.btn_remove_from_group.setToolTip("선택한 키워드를 미분류로 되돌립니다")
         self.btn_remove_from_group.clicked.connect(self.remove_keyword_from_group)
         center_layout.addWidget(self.btn_add_to_group)
         center_layout.addWidget(self.btn_remove_from_group)
@@ -140,7 +141,7 @@ class KeywordGroupDialog(QDialog):
         groups = self._group_names()
         for group in groups:
             count = len(self.edit_groups.get(group, []))
-            self.group_list.addItem(f"📁 {group} ({count})")
+            self.group_list.addItem(f"{group} ({count})")
 
         if groups:
             target_index = (

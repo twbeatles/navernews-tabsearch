@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFileDialog,
-    QFormLayout,
+    QGridLayout,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 from core.content_filters import normalize_tags, tags_to_csv, truncate_note
 from core.logging_setup import configure_logging
 from core.publisher_aliases import canonical_publisher, normalize_publisher_aliases
+from core.text_utils import parse_date_string
 from core.workers import (
     InterruptibleReadWorker,
     IterativeJobWorker,
@@ -58,35 +59,54 @@ class ArchiveSearchDialog(QDialog):
         self._archive_worker: Optional[InterruptibleReadWorker] = None
         self._archive_loading = False
         self._export_worker: Optional[IterativeJobWorker] = None
-        self.setWindowTitle("전체 아카이브 검색")
+        self.setWindowTitle("저장된 기사 검색")
         self.resize(760, 560)
         layout = QVBoxLayout(self)
         self.txt_search = QLineEdit()
-        self.txt_search.setPlaceholderText("제목/요약 검색")
+        self.txt_search.setPlaceholderText("저장된 모든 기사의 제목·요약에서 찾기")
         self.txt_search.setAccessibleName("제목/요약 검색")
         self.txt_notes = QLineEdit()
-        self.txt_notes.setPlaceholderText("메모 검색")
+        self.txt_notes.setPlaceholderText("메모")
         self.txt_notes.setAccessibleName("메모 검색")
         self.txt_publisher = QLineEdit()
-        self.txt_publisher.setPlaceholderText("출처 또는 alias")
-        self.txt_publisher.setAccessibleName("출처 또는 alias 검색")
+        self.txt_publisher.setPlaceholderText("출처 또는 별칭")
+        self.txt_publisher.setAccessibleName("출처 또는 별칭 검색")
         self.txt_tag = QLineEdit()
         self.txt_tag.setPlaceholderText("태그")
         self.txt_tag.setAccessibleName("태그 검색")
         self.txt_start = QLineEdit()
-        self.txt_start.setPlaceholderText("시작일 YYYY-MM-DD")
+        self.txt_start.setPlaceholderText("YYYY-MM-DD")
         self.txt_start.setAccessibleName("시작일 YYYY-MM-DD")
         self.txt_end = QLineEdit()
-        self.txt_end.setPlaceholderText("종료일 YYYY-MM-DD")
+        self.txt_end.setPlaceholderText("YYYY-MM-DD")
         self.txt_end.setAccessibleName("종료일 YYYY-MM-DD")
-        form = QFormLayout()
-        form.addRow("제목/요약", self.txt_search)
-        form.addRow("메모", self.txt_notes)
-        form.addRow("출처", self.txt_publisher)
-        form.addRow("태그", self.txt_tag)
-        form.addRow("시작일", self.txt_start)
-        form.addRow("종료일", self.txt_end)
-        layout.addLayout(form)
+        self.btn_search = QPushButton("검색")
+        self.btn_search.setDefault(True)
+        search_row = QHBoxLayout()
+        search_row.addWidget(self.txt_search, 1)
+        search_row.addWidget(self.btn_search)
+        layout.addLayout(search_row)
+        # 보조 조건은 두 줄로 모아 결과 목록이 창의 대부분을 쓰게 한다.
+        self.sort_combo = QComboBox()
+        self.sort_combo.addItems(["최신순", "오래된순"])
+        self.sort_combo.setAccessibleName("정렬 순서")
+        criteria_grid = QGridLayout()
+        criteria_grid.setHorizontalSpacing(8)
+        for index, (label, field) in enumerate(
+            (
+                ("출처", self.txt_publisher),
+                ("태그", self.txt_tag),
+                ("메모", self.txt_notes),
+                ("시작일", self.txt_start),
+                ("종료일", self.txt_end),
+                ("정렬", self.sort_combo),
+            )
+        ):
+            row_index, column = divmod(index, 3)
+            criteria_grid.addWidget(QLabel(label), row_index, column * 2)
+            criteria_grid.addWidget(field, row_index, column * 2 + 1)
+            criteria_grid.setColumnStretch(column * 2 + 1, 1)
+        layout.addLayout(criteria_grid)
         self.date_error_label = QLabel("")
         self.date_error_label.setObjectName("Hint")
         self.date_error_label.setWordWrap(True)
@@ -94,22 +114,24 @@ class ArchiveSearchDialog(QDialog):
         layout.addWidget(self.date_error_label)
         row = QHBoxLayout()
         self.chk_bookmark = QCheckBox("북마크만")
-        self.chk_unread = QCheckBox("미읽음만")
+        self.chk_unread = QCheckBox("안 읽은 것만")
         self.chk_include_deleted = QCheckBox("삭제 기사 포함")
-        self.sort_combo = QComboBox()
-        self.sort_combo.addItems(["최신순", "오래된순"])
-        self.btn_search = QPushButton("검색")
         row.addWidget(self.chk_bookmark)
         row.addWidget(self.chk_unread)
         row.addWidget(self.chk_include_deleted)
-        row.addWidget(self.sort_combo)
-        row.addWidget(self.btn_search)
-        layout.addLayout(row)
+        row.addStretch()
         self.result_label = QLabel("")
-        layout.addWidget(self.result_label)
+        row.addWidget(self.result_label)
+        layout.addLayout(row)
         self.result_list = QListWidget()
         self.result_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        layout.addWidget(self.result_list)
+        self.result_list.setAccessibleName("검색 결과")
+        layout.addWidget(self.result_list, 1)
+        hint = QLabel(
+            "더블클릭하면 기사가 열리고, 우클릭하면 북마크·메모·태그를 쓸 수 있습니다."
+        )
+        hint.setObjectName("Hint")
+        layout.addWidget(hint)
         nav = QHBoxLayout()
         self.btn_prev = QPushButton("이전")
         self.btn_next = QPushButton("다음")
@@ -326,11 +348,18 @@ class ArchiveSearchDialog(QDialog):
             publisher = canonical_publisher(
                 row.get("publisher", ""), self.publisher_aliases
             )
-            state = "읽음" if row.get("is_read") else "안읽음"
-            bookmark = " ★" if row.get("is_bookmarked") else ""
-            deleted = " [삭제됨]" if int(row.get("is_deleted", 0) or 0) else ""
+            meta = [
+                str(publisher or "출처없음"),
+                parse_date_string(str(row.get("pubDate", "") or "")),
+                "읽음" if row.get("is_read") else "안 읽음",
+            ]
+            if row.get("is_bookmarked"):
+                meta.append("북마크")
+            if int(row.get("is_deleted", 0) or 0):
+                meta.append("삭제됨")
             item = QListWidgetItem(
-                f"{row.get('pubDate', '')} | {publisher} | {state}{bookmark}{deleted} | {row.get('title', '')}"
+                f"{row.get('title', '') or '(제목 없음)'}\n"
+                + " · ".join(part for part in meta if part)
             )
             item.setData(Qt.ItemDataRole.UserRole, dict(row))
             self.result_list.addItem(item)
@@ -720,8 +749,8 @@ class ArchiveSearchDialog(QDialog):
         menu = QMenu(self)
         action_open = menu.addAction("열기")
         action_origin = menu.addAction("원문 열기")
-        action_bookmark = menu.addAction("북마크 토글")
-        action_read = menu.addAction("읽음/안읽음")
+        action_bookmark = menu.addAction("북마크 / 해제")
+        action_read = menu.addAction("읽음 / 안 읽음 전환")
         action_note = menu.addAction("메모 편집")
         action_tags = menu.addAction("태그 편집")
         action_restore = menu.addAction("삭제 기사 복구") if is_deleted else None

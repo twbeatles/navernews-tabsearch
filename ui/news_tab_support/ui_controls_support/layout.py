@@ -42,6 +42,7 @@ class _NewsTabUILayoutMixin:
         self.inp_filter = QLineEdit()
         self.inp_filter.setPlaceholderText("이 탭에서 찾기 (제목·내용)")
         self.inp_filter.setClearButtonEnabled(True)
+        self.inp_filter.setAccessibleName("이 탭에서 찾기")
 
         self.filter_timer = QTimer(self)
         self.filter_timer.setSingleShot(True)
@@ -50,6 +51,7 @@ class _NewsTabUILayoutMixin:
 
         self.combo_sort = NoScrollComboBox()
         self.combo_sort.addItems(["최신순", "오래된순"])
+        self.combo_sort.setAccessibleName("정렬 순서")
         self.combo_sort.currentIndexChanged.connect(self._on_sort_changed)
 
         self.chk_unread = QCheckBox("안 읽은 것만")
@@ -97,6 +99,7 @@ class _NewsTabUILayoutMixin:
 
         self.combo_tag_filter = NoScrollComboBox()
         self.combo_tag_filter.setEditable(True)
+        self.combo_tag_filter.setAccessibleName("태그 필터")
         self.combo_tag_filter.setMinimumWidth(130)
         self.combo_tag_filter.currentTextChanged.connect(
             lambda _text: self._on_tag_filter_changed()
@@ -108,6 +111,7 @@ class _NewsTabUILayoutMixin:
         adv_row1.addWidget(self.combo_tag_filter)
 
         self.btn_date_toggle = QToolButton()
+        self.btn_date_toggle.setObjectName("DateToggle")
         self.btn_date_toggle.setText("기간")
         self.btn_date_toggle.setCheckable(True)
         self.btn_date_toggle.setToolButtonStyle(
@@ -122,6 +126,7 @@ class _NewsTabUILayoutMixin:
 
         self.date_start = QDateEdit()
         self.date_start.setCalendarPopup(True)
+        self.date_start.setAccessibleName("시작일")
         self.date_start.setDisplayFormat("yyyy-MM-dd")
         self.date_start.setMinimumWidth(120)
         self.date_start.setDate(QDate.currentDate().addDays(-7))
@@ -131,6 +136,7 @@ class _NewsTabUILayoutMixin:
 
         self.date_end = QDateEdit()
         self.date_end.setCalendarPopup(True)
+        self.date_end.setAccessibleName("종료일")
         self.date_end.setDisplayFormat("yyyy-MM-dd")
         self.date_end.setMinimumWidth(120)
         self.date_end.setDate(QDate.currentDate())
@@ -157,6 +163,7 @@ class _NewsTabUILayoutMixin:
         adv_row2.setSpacing(6)
         self.combo_saved_search = NoScrollComboBox()
         self.combo_saved_search.setMinimumWidth(180)
+        self.combo_saved_search.setAccessibleName("저장 검색")
         self.btn_apply_saved_search = QPushButton("적용")
         self.btn_apply_saved_search.clicked.connect(self._apply_saved_search)
         self.btn_save_search = QPushButton("검색 저장")
@@ -185,6 +192,7 @@ class _NewsTabUILayoutMixin:
         self.browser = NewsBrowser()
         self.browser.setOpenExternalLinks(False)
         self.browser.setOpenLinks(False)
+        self.browser.setAccessibleName(f"{self.keyword} 기사 목록")
         self.browser.anchorClicked.connect(self.on_link_clicked)
         self.browser.action_triggered.connect(self.on_browser_action)
         layout.addWidget(self.browser)

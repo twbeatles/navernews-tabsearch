@@ -263,7 +263,7 @@ class _SettingsDialogTasksMixin:
             return
 
         self.btn_validate.setEnabled(False)
-        self.btn_validate.setText("⏳ 검증 중...")
+        self.btn_validate.setText("확인 중…")
         timeout = self._current_api_timeout()
 
         def validate_job() -> Dict[str, Any]:
@@ -326,7 +326,7 @@ class _SettingsDialogTasksMixin:
             self._api_validate_worker = None
             return
         self.btn_validate.setEnabled(True)
-        self.btn_validate.setText("✓ API 키 검증")
+        self.btn_validate.setText("키 확인")
         self._api_validate_worker = None
         try:
             refresh_quota = getattr(self, "_refresh_quota_label", None)

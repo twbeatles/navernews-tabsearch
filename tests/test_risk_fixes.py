@@ -80,7 +80,7 @@ class TestMainWindowRiskFixes(unittest.TestCase):
         self.assertIn("self.setGeometry(", block)
         self.assertIn("tab_bar = self._tab_bar()", block)
         self.assertIn("tab_bar.setUsesScrollButtons(True)", block)
-        self.assertIn("tab_bar.setElideMode(Qt.TextElideMode.ElideRight)", block)
+        self.assertIn("tab_bar.setElideMode(Qt.TextElideMode.ElideNone)", block)
         self.assertNotIn("self.resize(1100, 850)", block)
 
     def test_main_window_has_screen_aware_geometry_helpers(self):

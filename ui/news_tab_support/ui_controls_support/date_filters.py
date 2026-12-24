@@ -6,8 +6,6 @@ from PySide6.QtWidgets import (
     QDateEdit,
 )
 
-from ui.styles_support import DARK_PALETTE, LIGHT_PALETTE
-
 
 class _NewsTabDateFilterControlsMixin:
     def _toggle_date_filter(self, checked: bool):
@@ -31,52 +29,22 @@ class _NewsTabDateFilterControlsMixin:
             self.update_status_label()
 
     def _update_date_toggle_style(self, checked: bool):
-        """날짜 토글 버튼 스타일 업데이트 - 시맨틱 팔레트 기반"""
-        is_dark = self.theme == 1
-        p = DARK_PALETTE if is_dark else LIGHT_PALETTE
+        """기간 필터 적용 여부를 앱 스타일시트의 ``active`` 속성으로 알린다.
 
-        btn_active_bg = p.primary_soft
-        btn_active_border = p.primary
-        btn_active_text = p.text if is_dark else p.primary_hover
-        btn_inactive_border = p.border
-        btn_inactive_text = p.text_muted
-        date_bg = p.btn_hover_start if checked else p.surface
-        date_text = p.text
-        date_border = p.primary if checked else p.border
-        tilde_text = p.text_muted
-
-        if checked:
-            btn_style = (
-                f"background: {btn_active_bg}; border: 1px solid {btn_active_border}; "
-                f"border-radius: 6px; padding: 4px 8px; color: {btn_active_text};"
-            )
-        else:
-            btn_style = (
-                f"background: transparent; border: 1px solid {btn_inactive_border}; "
-                f"border-radius: 6px; padding: 4px 8px; color: {btn_inactive_text};"
-            )
-        self.btn_date_toggle.setStyleSheet(btn_style)
-
-        date_edit_style = (
-            "QDateEdit {"
-            f"background-color: {date_bg};"
-            f"color: {date_text};"
-            f"border: 1px solid {date_border};"
-            "border-radius: 4px;"
-            "padding: 2px 6px;"
-            "}"
-            "QDateEdit:focus {"
-            f"border: 1px solid {date_border};"
-            "}"
-        )
+        색은 앱 QSS가 정하므로 테마를 바꾸면 이 위젯들도 함께 바뀐다.
+        """
+        widgets = [self.btn_date_toggle]
         if (
             hasattr(self, "date_start")
             and hasattr(self, "date_end")
             and hasattr(self, "lbl_tilde")
         ):
-            self.date_start.setStyleSheet(date_edit_style)
-            self.date_end.setStyleSheet(date_edit_style)
-            self.lbl_tilde.setStyleSheet(f"color: {tilde_text};")
+            widgets += [self.date_start, self.date_end]
+        for widget in widgets:
+            widget.setProperty("active", bool(checked))
+            style = widget.style()
+            style.unpolish(widget)
+            style.polish(widget)
 
     def _refresh_date_filter_controls(self):
         active = bool(self._date_filter_active)

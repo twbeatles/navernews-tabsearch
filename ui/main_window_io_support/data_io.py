@@ -164,8 +164,8 @@ class _MainWindowDataIOMixin:
         self.progress.setVisible(True)
         self.progress.setRange(0, 0)
         self.progress.setValue(0)
-        self.btn_save.setText("⏹ 내보내기 취소")
-        self.btn_save.setEnabled(True)
+        self.action_export.setText("내보내기 취소\tCtrl+S")
+        self.action_export.setEnabled(True)
         fmt_lower = str(export_format).lower()
         if fmt_lower == "json":
             export_format = "json"
@@ -210,8 +210,8 @@ class _MainWindowDataIOMixin:
         if worker is None or not worker.isRunning():
             return
         self._export_cancel_requested = True
-        self.btn_save.setEnabled(False)
-        self.btn_save.setText("⏳ 취소 중...")
+        self.action_export.setEnabled(False)
+        self.action_export.setText("내보내기 취소 중…")
         self._status_bar().showMessage("내보내기 취소 요청 중...")
         worker.requestInterruption()
 
@@ -219,8 +219,8 @@ class _MainWindowDataIOMixin:
         self.progress.setVisible(False)
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
-        self.btn_save.setText("💾 내보내기")
-        self.btn_save.setEnabled(True)
+        self.action_export.setText(self._export_action_text)
+        self.action_export.setEnabled(not self.is_maintenance_mode_active())
         self._export_worker = None
         self._export_target_path = ""
         self._export_cancel_requested = False

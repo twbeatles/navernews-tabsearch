@@ -101,6 +101,20 @@ class _NewsTabLinkOpeningMixin:
             self.append_items()
             return
 
+        if action == "reset_filters":
+            self._reset_filters()
+            return
+
+        if action in {"refresh_tab", "open_settings"}:
+            parent = self._main_window()
+            if parent is None:
+                return
+            if action == "refresh_tab":
+                parent.fetch_news(self.keyword)
+            else:
+                parent.open_settings()
+            return
+
         target = self._target_by_hash(link_hash)
         if not target:
             return

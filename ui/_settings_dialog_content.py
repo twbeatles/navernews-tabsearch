@@ -238,7 +238,7 @@ class _SettingsDialogContentMixin:
         form.addWidget(self.cb_time, 0, 1)
         form.addWidget(QLabel("테마:"), 1, 0)
         form.addWidget(self.cb_theme, 1, 1)
-        form.addWidget(QLabel("설정 자동 백업:"), 2, 0)
+        form.addWidget(QLabel("자동 백업:"), 2, 0)
         form.addWidget(self.cb_auto_backup, 2, 1)
         form.addWidget(QLabel("API 타임아웃:"), 3, 0)
         form.addWidget(self.spn_api_timeout, 3, 1)

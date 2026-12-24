@@ -15,6 +15,20 @@ from ui.news_tab import NewsTab
 
 logger = logging.getLogger(__name__)
 
+TAB_TITLE_MAX_CHARS = 16
+
+
+def elide_tab_keyword(keyword: str, max_chars: int = TAB_TITLE_MAX_CHARS) -> str:
+    """탭에 넣을 검색어를 줄인다. 전체 검색어는 툴팁과 탭 목록에 나온다."""
+    if len(keyword) <= max_chars:
+        return keyword
+    return f"{keyword[: max_chars - 1].rstrip()}…"
+
+
+def escape_mnemonic(text: str) -> str:
+    """Qt 라벨에서 '&'가 단축키 표시로 먹히지 않게 한다(예: R&D)."""
+    return text.replace("&", "&&")
+
 
 class _MainWindowBadgeShellMixin:
     def _set_tab_badge_text(self, tab_index: int, keyword: str, unread_count: int):
@@ -69,7 +83,8 @@ class _MainWindowBadgeShellMixin:
             if has_positive_keyword(normalized_keyword)
             else f"{self._tab_icon_for_keyword(normalized_keyword)} "
         )
-        return f"{prefix}{normalized_keyword}{badge}"
+        title = escape_mnemonic(elide_tab_keyword(normalized_keyword))
+        return f"{prefix}{title}{badge}"
 
     def _schedule_badge_refresh(self, delay_ms: int = 75):
         if not hasattr(self, "_badge_refresh_timer"):

@@ -13,7 +13,7 @@ from typing import Callable, Optional
 os.environ.setdefault("QT_AUTO_SCREEN_SCALE_FACTOR", "1")
 os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
 
-from PySide6.QtCore import QLockFile, Qt, QTimer
+from PySide6.QtCore import QLibraryInfo, QLockFile, Qt, QTimer, QTranslator
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMessageBox, QSplashScreen
@@ -182,6 +182,20 @@ def _resolve_single_instance_conflict(
     return "blocked"
 
 
+def _install_korean_translator(app: QApplication) -> bool:
+    """Qt 표준 버튼과 입력란 메뉴(확인·취소·저장·복사 등)를 한국어로 표시한다."""
+    try:
+        translator = QTranslator(app)
+        directory = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+        if not translator.load("qtbase_ko", directory):
+            logger.warning("Qt 한국어 번역을 찾지 못했습니다: %s", directory)
+            return False
+        return bool(app.installTranslator(translator))
+    except Exception as exc:
+        logger.warning("Qt 한국어 번역 적용 실패: %s", exc)
+        return False
+
+
 def main():
     """메인 함수 - 안정성 개선 버전 (종료 원인 추적 포함)"""
     app: Optional[QApplication] = None
@@ -299,6 +313,7 @@ def main():
 
         app = QApplication(sys.argv)
         _apply_application_icon(app)
+        _install_korean_translator(app)
         instance_lock = QLockFile(INSTANCE_LOCK_FILE)
         instance_lock.setStaleLockTime(10000)
         if not instance_lock.tryLock(0):

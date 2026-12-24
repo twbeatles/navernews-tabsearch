@@ -7,8 +7,8 @@ class Colors:
     """앱 전체에서 사용되는 색상 상수 - 현대화된 팔레트"""
 
     # 라이트 테마 - Tailwind CSS 인디고 기반
-    LIGHT_PRIMARY = "#6366F1"  # 인디고 500
-    LIGHT_PRIMARY_HOVER = "#4F46E5"  # 인디고 600
+    LIGHT_PRIMARY = "#4F46E5"  # 인디고 600 (흰 글자 대비 6.3:1)
+    LIGHT_PRIMARY_HOVER = "#4338CA"  # 인디고 700
     LIGHT_PRIMARY_LIGHT = "#E0E7FF"  # 인디고 100
     LIGHT_SECONDARY = "#64748B"  # 슬레이트 500
     LIGHT_SUCCESS = "#10B981"  # 에메랄드 500
@@ -42,6 +42,13 @@ class Colors:
     BOOKMARK = "#FBBF24"  # 앰버 400
     DUPLICATE = "#FB923C"  # 오렌지 400
 
+    # 토스트 배경 - 위에 놓이는 흰 글자와 4.5:1 이상을 유지한다.
+    TOAST_TEXT = "#FFFFFF"
+    TOAST_INFO = "#334155"  # 슬레이트 700
+    TOAST_SUCCESS = "#047857"  # 에메랄드 700
+    TOAST_WARNING = "#B45309"  # 앰버 700
+    TOAST_ERROR = "#B91C1C"  # 레드 700
+
     @classmethod
     def get_html_colors(cls, is_dark: bool) -> Dict[str, str]:
         """기사 목록 HTML 렌더링용 테마별 색상 딕셔너리"""
@@ -51,17 +58,17 @@ class Colors:
                 "link_color": cls.DARK_PRIMARY,
                 "border_color": cls.DARK_BORDER,
                 "title_color": cls.DARK_TEXT,
-                "read_color": "#64748B",  # 슬레이트 500
+                "read_color": cls.DARK_TEXT_MUTED,
                 "meta_color": cls.DARK_TEXT_MUTED,
                 "desc_color": "#CBD5E1",  # 슬레이트 300
                 "warn_color": cls.DARK_WARNING,
             }
         return {
             "text_color": cls.LIGHT_TEXT,
-            "link_color": cls.LIGHT_PRIMARY_HOVER,
+            "link_color": cls.LIGHT_PRIMARY,
             "border_color": cls.LIGHT_BORDER,
             "title_color": "#0F172A",  # 슬레이트 900
-            "read_color": "#94A3B8",  # 슬레이트 400
+            "read_color": cls.LIGHT_TEXT_MUTED,
             "meta_color": cls.LIGHT_TEXT_MUTED,
             "desc_color": "#475569",  # 슬레이트 600
             "warn_color": "#B45309",  # 앰버 700 (흰 배경 대비 확보)

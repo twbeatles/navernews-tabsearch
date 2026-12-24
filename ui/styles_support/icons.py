@@ -28,6 +28,7 @@ _qss_cache: Dict[str, str] = {}
 
 _GLYPH_STROKES = {
     "chevron": [((8, 12), (16, 20)), ((16, 20), (24, 12))],
+    "chevron_up": [((8, 20), (16, 12)), ((16, 12), (24, 20))],
     "close": [((6, 6), (26, 26)), ((26, 6), (6, 26))],
     "check": [((7, 17), (13, 23)), ((13, 23), (25, 9))],
 }
@@ -67,6 +68,7 @@ def glyph_qss(p: Palette) -> str:
         urls: Dict[str, str] = {}
         for key, glyph, color, width, canvas_w in (
             ("chevron", "chevron", p.text_muted, 3.0, _GLYPH_PX),
+            ("chevron_up", "chevron_up", p.text_muted, 3.0, _GLYPH_PX),
             # 닫기 아이콘은 오른쪽에 투명 여백을 둬 탭 가장자리와 간격을 만든다.
             ("close", "close", p.text_muted, 3.4, _CLOSE_CANVAS_PX),
             ("close_hover", "close", p.danger, 4.0, _CLOSE_CANVAS_PX),
@@ -83,6 +85,24 @@ def glyph_qss(p: Palette) -> str:
     qss = f"""
         QComboBox::drop-down {{ border: none; width: 24px; }}
         QComboBox::down-arrow {{ image: url({urls["chevron"]}); width: 12px; height: 12px; }}
+        QDateEdit::drop-down {{ border: none; width: 24px; }}
+        QDateEdit::down-arrow {{ image: url({urls["chevron"]}); width: 12px; height: 12px; }}
+        QSpinBox::up-button, QSpinBox::down-button {{
+            subcontrol-origin: border;
+            border: none;
+            width: 24px;
+        }}
+        QSpinBox::up-button {{ subcontrol-position: top right; }}
+        QSpinBox::down-button {{ subcontrol-position: bottom right; }}
+        QSpinBox::up-arrow {{ image: url({urls["chevron_up"]}); width: 10px; height: 10px; }}
+        QSpinBox::down-arrow {{ image: url({urls["chevron"]}); width: 10px; height: 10px; }}
+        QTabBar::scroller {{ width: 48px; }}
+        QTabBar QToolButton {{
+            background-color: {p.bg};
+            border: 1px solid {p.border};
+            border-radius: 6px;
+        }}
+        QTabBar QToolButton:hover {{ background-color: {p.btn_hover_start}; }}
         QTabBar::close-button {{
             image: url({urls["close"]});
             subcontrol-position: right;

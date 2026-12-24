@@ -37,6 +37,7 @@
 - 레거시 Developers Center (`openapi.naver.com`, `X-Naver-Client-*`) 엔드포인트로 되돌리지 않습니다.
 - **UI는 읽기 흐름(탭 → 목록 → 열기/북마크)을 우선합니다.** 부가 기능은 `더보기` 메뉴·우클릭 메뉴·설정으로 보내고, 첫 화면에 버튼을 늘리지 않습니다. `btn_refresh`/`btn_add`/`btn_load`/`btn_read_all`/`lbl_status` 등 다른 모듈과 테스트가 참조하는 위젯 속성명과 `SettingsDialog.get_data()` 키는 유지합니다.
 - 앱 QSS는 `ui/styles_support/app_style.py`의 팔레트 슬롯만 사용합니다. 인라인 `setStyleSheet`에 색상 리터럴을 넣지 않고 `QLabel#Hint` 같은 objectName 규칙을 씁니다. `QTextBrowser`(기사 목록)는 `opacity`·`border-radius`·`:hover`를 지원하지 않습니다.
+- 탭 제목은 `_format_tab_title(...)`에서 검색어만 줄이고 안 읽음 수는 항상 남깁니다. `QTabBar`의 `ElideRight`는 안 읽음 수부터 자르므로 다시 켜지 않습니다. 앱 테마를 바꾸는 경로는 `_active_app_stylesheet()`를 거쳐 Qt 색 구성표도 함께 맞춥니다.
 
 ## 현재 구조
 

@@ -32,7 +32,25 @@ class _MainWindowThemeShellMixin:
             pass
         return 0
 
+    def _sync_qt_color_scheme(self) -> None:
+        """제목 표시줄·탭 스크롤 화살표처럼 Qt가 직접 그리는 부분도 앱 테마에 맞춘다.
+
+        맞추지 않으면 시스템이 다크일 때 라이트 테마의 화살표가 흰색으로 그려진다.
+        """
+        app = QApplication.instance()
+        if not isinstance(app, QApplication):
+            return
+        hints = app.styleHints()
+        configured = int(getattr(self, "theme_idx", 0) or 0)
+        if configured == 2:
+            hints.unsetColorScheme()
+        else:
+            hints.setColorScheme(
+                Qt.ColorScheme.Dark if configured == 1 else Qt.ColorScheme.Light
+            )
+
     def _active_app_stylesheet(self) -> str:
+        self._sync_qt_color_scheme()
         return AppStyle.for_theme(self._effective_theme_idx() == 1)
 
     def _refresh_system_theme(self) -> None:

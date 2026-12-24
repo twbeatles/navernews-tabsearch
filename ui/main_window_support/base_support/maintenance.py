@@ -224,12 +224,12 @@ class _MainWindowMaintenanceMixin:
         if self._next_refresh_seconds > 0:
             self._next_refresh_seconds -= 1
             minutes = self._next_refresh_seconds // 60
-            seconds = self._next_refresh_seconds % 60
 
+            # 초 단위로 바꾸면 기사를 읽는 동안 시선을 끌므로 분 단위로만 알린다.
             if minutes > 0:
-                countdown_text = f"⏰ 다음 새로고침: {minutes}분 {seconds}초 후"
+                countdown_text = f"다음 새로고침: {minutes}분 후"
             else:
-                countdown_text = f"⏰ 다음 새로고침: {seconds}초 후"
+                countdown_text = "다음 새로고침: 1분 이내"
             self._set_countdown_status_text(countdown_text)
         else:
             self._set_countdown_status_text("자동 새로고침 끔")

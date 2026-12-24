@@ -66,22 +66,39 @@ class _NewsTabRenderingMixin:
     def _empty_state_html(self) -> str:
         # 걸린 필터가 원인인 경우를 먼저 안내한다. 북마크 탭에서도 필터 때문에
         # 비어 보이는 것과 실제로 북마크가 없는 것을 구분해야 한다.
-        if self._current_filter_text() or self._has_advanced_filters():
+        action = ""
+        if (
+            self._current_filter_text()
+            or self._has_advanced_filters()
+            or self.chk_hide_dup.isChecked()
+        ):
             title = "조건에 맞는 기사가 없습니다"
-            body = "필터를 바꾸거나 <b>초기화</b>해 보세요."
+            body = "이 탭에 걸린 필터 때문에 기사가 보이지 않을 수 있습니다."
+            action = "<a href='app://reset_filters'>필터 초기화</a>"
         elif self.chk_unread.isChecked():
             title = "모두 읽었습니다"
             body = "새 기사가 도착하면 여기에 표시됩니다."
+            action = "<a href='app://reset_filters'>읽은 기사도 보기</a>"
         elif self.is_bookmark_tab:
             title = "북마크한 기사가 없습니다"
             body = "기사 아래의 <b>북마크</b>를 누르면 여기에 모입니다."
+        elif getattr(self._main_window(), "client_id", None) == "":
+            title = "API 키를 먼저 등록해 주세요"
+            body = "뉴스를 가져오려면 NAVER API HUB 키가 필요합니다."
+            action = "<a href='app://open_settings'>설정 열기</a>"
         else:
             title = "아직 기사가 없습니다"
-            body = "위의 <b>새로고침</b>을 눌러 최신 뉴스를 가져오세요."
-        return (
-            f"<p class='empty-state-title' align='center'>{title}</p>"
-            f"<p class='empty-state' align='center'>{body}</p>"
-        )
+            body = "이 검색어의 최신 뉴스를 네이버에서 가져옵니다."
+            action = "<a href='app://refresh_tab'>이 탭 새로고침</a>"
+        # QTextBrowser는 첫 문단의 위쪽 여백을 무시하므로 빈 줄로 간격을 만든다.
+        parts = [
+            "<p style='font-size:40pt;'>&nbsp;</p>",
+            f"<p class='empty-state-title' align='center'>{title}</p>",
+            f"<p class='empty-state' align='center'>{body}</p>",
+        ]
+        if action:
+            parts.append(f"<p class='empty-state-action' align='center'>{action}</p>")
+        return "".join(parts)
 
     def _item_render_cache_key(
         self, item: Dict[str, Any], filter_word: str

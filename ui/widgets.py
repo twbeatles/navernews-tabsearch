@@ -1,9 +1,11 @@
 import html
 from typing import Dict, Optional
 
-from PySide6.QtCore import QUrl, Signal
+from PySide6.QtCore import QPoint, QUrl, Signal
 from PySide6.QtGui import QContextMenuEvent, QMouseEvent, QTextDocument, QWheelEvent
 from PySide6.QtWidgets import QComboBox, QMenu, QTextBrowser, QToolTip
+
+ARTICLE_LINK_PREFIX = "app://open/"
 
 
 class NoScrollComboBox(QComboBox):
@@ -64,6 +66,25 @@ class NewsBrowser(QTextBrowser):
 
         super().mouseMoveEvent(ev)
 
+    def _article_hash_at(self, pos: QPoint) -> str:
+        """좌표가 놓인 기사 카드의 link hash. 기사 밖이면 빈 문자열."""
+        document_y = pos.y() + self.verticalScrollBar().value()
+        if document_y > self.document().size().height():
+            return ""
+        # 카드는 항상 제목 문단으로 시작하므로 위로 거슬러 첫 제목 링크를 찾는다.
+        block = self.cursorForPosition(pos).block()
+        while block.isValid():
+            fragments = block.begin()
+            while not fragments.atEnd():
+                href = fragments.fragment().charFormat().anchorHref()
+                if href.startswith(ARTICLE_LINK_PREFIX):
+                    return href[len(ARTICLE_LINK_PREFIX) :]
+                if href == "app://load_more":
+                    return ""
+                fragments += 1
+            block = block.previous()
+        return ""
+
     def contextMenuEvent(self, e: Optional[QContextMenuEvent]):
         # 마우스오버 또는 클릭 위치의 링크 확인
         if e is None:
@@ -76,8 +97,10 @@ class NewsBrowser(QTextBrowser):
             url = QUrl(anchor)
             if url.scheme() == "app":
                 link_hash = url.path().lstrip("/")
+        elif not self.textCursor().hasSelection():
+            link_hash = self._article_hash_at(e.pos())
 
-        # 링크 위가 아니라면 기본 메뉴 사용 (복사 등)
+        # 기사나 링크 위가 아니라면 기본 메뉴 사용 (복사 등)
         if not link_hash:
             super().contextMenuEvent(e)
             return

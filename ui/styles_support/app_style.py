@@ -42,6 +42,9 @@ def _build_stylesheet(p: Palette) -> str:
             font-size: 9pt;
             color: {p.text_muted};
         }}
+        QLabel#SectionTitle {{ font-weight: 600; }}
+        QLabel#StatLabel {{ color: {p.text_muted}; }}
+        QLabel#StatValue {{ font-weight: 600; }}
         QPushButton {{
             font-family: {_FONT};
             font-size: 10pt;
@@ -56,6 +59,7 @@ def _build_stylesheet(p: Palette) -> str:
             background-color: {p.btn_hover_start};
             border-color: {p.primary};
         }}
+        QPushButton:focus {{ border-color: {p.primary}; }}
         QPushButton:pressed {{ background-color: {p.btn_pressed_bg}; }}
         QPushButton:disabled {{
             background-color: {p.bg};
@@ -84,6 +88,7 @@ def _build_stylesheet(p: Palette) -> str:
             background-color: {p.primary_hover};
             border-color: {p.primary_hover};
         }}
+        QPushButton#AddTab:focus {{ border-color: {p.text}; }}
         QPushButton#AddTab:disabled {{
             background-color: {p.bg};
             color: {p.text_muted};
@@ -94,7 +99,7 @@ def _build_stylesheet(p: Palette) -> str:
             font-size: 10pt;
             color: {p.text_muted};
             background: transparent;
-            border: none;
+            border: 1px solid transparent;
             padding: 4px 8px;
             border-radius: 6px;
         }}
@@ -103,6 +108,24 @@ def _build_stylesheet(p: Palette) -> str:
             background-color: {p.btn_hover_start};
         }}
         QToolButton#Disclosure:checked {{ color: {p.primary}; }}
+        QToolButton#Disclosure:focus {{ border-color: {p.primary}; }}
+        QToolButton#DateToggle {{
+            font-family: {_FONT};
+            font-size: 10pt;
+            color: {p.text_muted};
+            background: transparent;
+            border: 1px solid {p.border};
+            border-radius: 6px;
+            padding: 5px 10px;
+        }}
+        QToolButton#DateToggle:hover, QToolButton#DateToggle:focus {{
+            border-color: {p.primary};
+        }}
+        QToolButton#DateToggle[active="true"] {{
+            color: {p.text};
+            background-color: {p.primary_soft};
+            border-color: {p.primary};
+        }}
         QMenu {{
             font-family: {_FONT};
             font-size: 10pt;
@@ -133,7 +156,23 @@ def _build_stylesheet(p: Palette) -> str:
             color: {p.text};
             min-width: 80px;
         }}
-        QComboBox:hover {{ border-color: {p.primary}; }}
+        QComboBox:hover, QComboBox:focus {{ border-color: {p.primary}; }}
+        QSpinBox, QDateEdit {{
+            font-family: {_FONT};
+            font-size: 10pt;
+            padding: 5px 10px;
+            border-radius: 6px;
+            border: 1px solid {p.border};
+            background-color: {p.surface};
+            color: {p.text};
+        }}
+        QSpinBox:hover, QDateEdit:hover,
+        QSpinBox:focus, QDateEdit:focus,
+        QDateEdit[active="true"] {{ border-color: {p.primary}; }}
+        QSpinBox:disabled, QDateEdit:disabled {{
+            background-color: {p.bg};
+            color: {p.text_muted};
+        }}
         QComboBox QAbstractItemView {{
             background-color: {p.surface};
             color: {p.text};
@@ -203,7 +242,7 @@ def _build_stylesheet(p: Palette) -> str:
             background-color: {p.input_focus_bg};
         }}
         QLineEdit#FilterActive {{ border-color: {p.primary}; }}
-        QLineEdit::placeholder {{ color: {p.text_muted}; }}
+        QLineEdit {{ placeholder-text-color: {p.text_muted}; }}
         QProgressBar {{
             border: none;
             border-radius: 2px;
@@ -229,6 +268,8 @@ def _build_stylesheet(p: Palette) -> str:
             border: 1px solid {p.primary};
             background-color: {p.primary};
         }}
+        QCheckBox:focus {{ color: {p.primary}; }}
+        QCheckBox::indicator:unchecked:focus {{ border-color: {p.primary}; }}
         QCheckBox::indicator:disabled {{ border-color: {p.border}; }}
         QStatusBar {{
             font-family: {_FONT};
@@ -250,6 +291,19 @@ def _build_stylesheet(p: Palette) -> str:
         }}
         QScrollBar::handle:vertical:hover {{ background: {p.text_muted}; }}
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+        QScrollBar:horizontal {{
+            background: transparent;
+            height: 10px;
+            margin: 2px;
+        }}
+        QScrollBar::handle:horizontal {{
+            background: {p.border};
+            border-radius: 3px;
+            min-width: 30px;
+        }}
+        QScrollBar::handle:horizontal:hover {{ background: {p.text_muted}; }}
+        QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
+        QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
     """
 
 
@@ -319,7 +373,7 @@ class AppStyle:
         .star {{ color: {warn_color}; }}
 
         .empty-state-title {{
-            margin-top: 72px;
+            margin-top: 0;
             margin-bottom: 6px;
             font-size: 13pt;
             font-weight: 600;
@@ -330,6 +384,7 @@ class AppStyle:
             color: {meta_color};
             font-size: 10pt;
         }}
+        .empty-state-action {{ margin-top: 12px; font-size: 10pt; font-weight: 600; }}
         .load-more {{ margin: 16px; font-size: 10pt; }}
 
         .highlight {{

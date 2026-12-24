@@ -251,7 +251,7 @@ class _FetchWorkerStartMixin:
         if located_tab is not None:
             _tab_index, tab_widget = located_tab
             tab_widget.btn_load.setEnabled(False)
-            tab_widget.btn_load.setText("📄 로딩 중...")
+            tab_widget.btn_load.setText("가져오는 중…")
 
         worker_cls = _facade_attr("ApiWorker", ApiWorker)
         worker = worker_cls(

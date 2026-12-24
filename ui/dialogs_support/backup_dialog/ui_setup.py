@@ -93,7 +93,7 @@ class _BackupDialogUISetupMixin:
         layout.addWidget(self.lbl_verify_status)
 
         # 백업 목록
-        layout.addWidget(QLabel("📁 백업 목록:"))
+        layout.addWidget(QLabel("백업 목록"))
         self.backup_list = QListWidget()
         self.backup_list.itemDoubleClicked.connect(self.restore_backup)
         layout.addWidget(self.backup_list)

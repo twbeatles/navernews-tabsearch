@@ -2,9 +2,8 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, cast
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, cast
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -17,6 +16,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -70,7 +70,20 @@ def _format_bytes(num_bytes: int) -> str:
     return f"{size:,.1f} GB"
 
 
-def _build_storage_group(stats: Dict[str, int], theme_idx: int):
+def _fill_stat_grid(grid: QGridLayout, items: List[Tuple[str, str]]) -> None:
+    """이름과 값을 두 열로 채운다. 색은 앱 스타일시트가 정한다."""
+    grid.setHorizontalSpacing(24)
+    grid.setColumnStretch(1, 1)
+    for row, (label, value) in enumerate(items):
+        name_label = QLabel(label.rstrip(":"))
+        name_label.setObjectName("StatLabel")
+        value_label = QLabel(value)
+        value_label.setObjectName("StatValue")
+        grid.addWidget(name_label, row, 0)
+        grid.addWidget(value_label, row, 1)
+
+
+def _build_storage_group(stats: Dict[str, int]):
     """Storage panel that makes archive growth visible.
 
     Returns None when the metrics could not be collected, so the rest of the
@@ -96,20 +109,14 @@ def _build_storage_group(stats: Dict[str, int], theme_idx: int):
 
     group = QGroupBox("저장소")
     grid = QGridLayout()
-    for i, (label, value) in enumerate(items):
-        lbl = QLabel(label)
-        lbl.setStyleSheet("font-weight: bold;")
-        val = QLabel(value)
-        val.setStyleSheet("color: #007AFF;" if theme_idx == 0 else "color: #0A84FF;")
-        grid.addWidget(lbl, i, 0, Qt.AlignmentFlag.AlignRight)
-        grid.addWidget(val, i, 1, Qt.AlignmentFlag.AlignLeft)
+    _fill_stat_grid(grid, items)
 
     hint = QLabel(
         "‘삭제 기록’은 목록에서 삭제한 기사이며, 설정의 보존 기간이 지나면 데이터 정리에서 회수됩니다.\n"
         "‘검색 범위 행’이 많을수록 시작과 정리 작업이 느려집니다. 아래 버튼으로 닫은 탭이 남긴 범위를 정리할 수 있습니다 (기사 본문은 유지)."
     )
     hint.setWordWrap(True)
-    hint.setStyleSheet("color: gray; font-size: 11px;")
+    hint.setObjectName("Hint")
     grid.addWidget(hint, len(items), 0, 1, 2)
     group.setLayout(grid)
     return group
@@ -457,7 +464,7 @@ class _MainWindowAnalysisMixin:
             grid = QGridLayout()
             items = [
                 ("총 기사 수:", f"{stats['total']:,}개"),
-                ("미읽음 기사:", f"{stats['unread']:,}개"),
+                ("안 읽은 기사:", f"{stats['unread']:,}개"),
                 ("읽은 기사:", f"{stats['total'] - stats['unread']:,}개"),
                 ("북마크:", f"{stats['bookmarked']:,}개"),
                 ("메모 작성:", f"{stats['with_notes']:,}개"),
@@ -465,15 +472,7 @@ class _MainWindowAnalysisMixin:
                 ("읽음 비율:", f"{read_percent:.1f}%"),
                 ("탭 개수:", f"{self.tabs.count() - 1}개"),
             ]
-            for i, (label, value) in enumerate(items):
-                lbl = QLabel(label)
-                lbl.setStyleSheet("font-weight: bold;")
-                val = QLabel(value)
-                val.setStyleSheet(
-                    "color: #007AFF;" if self.theme_idx == 0 else "color: #0A84FF;"
-                )
-                grid.addWidget(lbl, i, 0, Qt.AlignmentFlag.AlignRight)
-                grid.addWidget(val, i, 1, Qt.AlignmentFlag.AlignLeft)
+            _fill_stat_grid(grid, items)
             group.setLayout(grid)
             layout.insertWidget(0, group)
 
@@ -572,7 +571,7 @@ class _MainWindowAnalysisMixin:
 
         dialog = QDialog(self)
         dialog.setWindowTitle("통계 및 분석")
-        dialog.resize(550, 500)
+        dialog.resize(560, 680)
 
         main_layout = QVBoxLayout(dialog)
         tab_widget = QTabWidget()
@@ -598,7 +597,7 @@ class _MainWindowAnalysisMixin:
         analysis_layout.addWidget(tab_combo)
 
         result_label = QLabel("상위 언론사 기사 수")
-        result_label.setStyleSheet("font-weight: bold; margin-top: 10px;")
+        result_label.setObjectName("SectionTitle")
         analysis_layout.addWidget(result_label)
 
         result_list = QListWidget()
@@ -608,7 +607,7 @@ class _MainWindowAnalysisMixin:
         tag_widget = QWidget()
         tag_layout = QVBoxLayout(tag_widget)
         tag_label = QLabel("상위 태그 기사 수")
-        tag_label.setStyleSheet("font-weight: bold;")
+        tag_label.setObjectName("SectionTitle")
         tag_layout.addWidget(tag_label)
         tag_list = QListWidget()
         tag_list.addItem("불러오는 중...")
@@ -643,7 +642,12 @@ class _MainWindowAnalysisMixin:
         sim_result_list.addItem("시뮬레이션 버튼을 누르세요.")
         simulation_layout.addWidget(sim_result_list)
 
-        tab_widget.addTab(stats_widget, "전체 통계")
+        stats_scroll = QScrollArea()
+        stats_scroll.setObjectName("SettingsScroll")
+        stats_scroll.setWidgetResizable(True)
+        stats_widget.setObjectName("SettingsPage")
+        stats_scroll.setWidget(stats_widget)
+        tab_widget.addTab(stats_scroll, "전체 통계")
         tab_widget.addTab(analysis_widget, "언론사 분석")
         tab_widget.addTab(tag_widget, "태그 통계")
         tab_widget.addTab(simulation_widget, "출처 필터 시뮬레이션")
@@ -716,7 +720,7 @@ class _MainWindowAnalysisMixin:
             grid = QGridLayout()
             items = [
                 ("총 기사 수:", f"{stats['total']:,}개"),
-                ("미읽음 기사:", f"{stats['unread']:,}개"),
+                ("안 읽은 기사:", f"{stats['unread']:,}개"),
                 ("읽은 기사:", f"{stats['total'] - stats['unread']:,}개"),
                 ("북마크:", f"{stats['bookmarked']:,}개"),
                 ("메모 작성:", f"{stats['with_notes']:,}개"),
@@ -724,20 +728,12 @@ class _MainWindowAnalysisMixin:
                 ("읽음 비율:", f"{read_percent:.1f}%"),
                 ("탭 개수:", f"{self.tabs.count() - 1}개"),
             ]
-            for i, (label, value) in enumerate(items):
-                lbl = QLabel(label)
-                lbl.setStyleSheet("font-weight: bold;")
-                val = QLabel(value)
-                val.setStyleSheet(
-                    "color: #007AFF;" if self.theme_idx == 0 else "color: #0A84FF;"
-                )
-                grid.addWidget(lbl, i, 0, Qt.AlignmentFlag.AlignRight)
-                grid.addWidget(val, i, 1, Qt.AlignmentFlag.AlignLeft)
+            _fill_stat_grid(grid, items)
             group.setLayout(grid)
             state["stats_widgets"].append(group)
             stats_layout.insertWidget(0, group)
 
-            storage_group = _build_storage_group(stats, self.theme_idx)
+            storage_group = _build_storage_group(stats)
             if storage_group is not None:
                 stats_layout.insertWidget(1, storage_group)
                 state["stats_widgets"].append(storage_group)

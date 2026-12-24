@@ -63,15 +63,27 @@ class _MainWindowSetupShellMixin:
         self.btn_manage.setObjectName("MoreMenu")
         self.btn_manage.setToolTip("내보내기, 통계, 태그·규칙 관리, 백업, 설정")
         self.manage_menu = QMenu(self.btn_manage)
-        self.action_export = self._add_menu_action(
-            self.manage_menu, "현재 탭 내보내기 (CSV·Markdown·JSON)\tCtrl+S"
-        )
-        self.action_stats = self._add_menu_action(self.manage_menu, "통계")
-        self.action_last_refresh = self._add_menu_action(
-            self.manage_menu, "최근 새로고침 결과"
+        self.action_refresh_tab = self._add_menu_action(
+            self.manage_menu, "이 탭만 새로고침\tCtrl+Shift+R"
         )
         self.group_refresh_menu = self.manage_menu.addMenu("그룹 새로고침")
         self.group_refresh_menu.aboutToShow.connect(self._rebuild_group_refresh_menu)
+        self.action_last_refresh = self._add_menu_action(
+            self.manage_menu, "최근 새로고침 결과"
+        )
+        self.manage_menu.addSeparator()
+        self.tab_list_menu = self.manage_menu.addMenu("탭 이동 (Ctrl+K)")
+        self.tab_list_menu.aboutToShow.connect(self._rebuild_tab_list_menu)
+        self.action_reopen_tab = self._add_menu_action(
+            self.manage_menu, "닫은 탭 다시 열기"
+        )
+        self.manage_menu.addSeparator()
+        self.action_export = self._add_menu_action(
+            self.manage_menu, "현재 탭 내보내기 (CSV·Markdown·JSON)\tCtrl+S"
+        )
+        self._export_action_text = self.action_export.text()
+        self.action_stats = self._add_menu_action(self.manage_menu, "통계")
+        self.manage_menu.aboutToShow.connect(self._update_tab_menu_actions)
         self.manage_menu.addSeparator()
         self.action_tags = self._add_menu_action(
             self.manage_menu, "태그 관리\tCtrl+Shift+T"
@@ -102,6 +114,11 @@ class _MainWindowSetupShellMixin:
         self.progress = QProgressBar()
         self.progress.setMaximum(100)
         self.progress.setTextVisible(False)
+        # 숨겨도 자리를 남겨 새로고침할 때마다 목록이 위아래로 밀리지 않게 한다.
+        self.progress.setFixedHeight(4)
+        progress_policy = self.progress.sizePolicy()
+        progress_policy.setRetainSizeWhenHidden(True)
+        self.progress.setSizePolicy(progress_policy)
         self.progress.hide()
         layout.addWidget(self.progress)
 
@@ -110,7 +127,10 @@ class _MainWindowSetupShellMixin:
         self.tabs.setMovable(True)
         tab_bar = self._tab_bar()
         tab_bar.setUsesScrollButtons(True)
-        tab_bar.setElideMode(Qt.TextElideMode.ElideRight)
+        # Qt가 제목을 줄이면 끝에 붙는 안 읽음 수부터 사라진다. 긴 검색어는
+        # _format_tab_title에서 줄이고, 탭이 넘치면 줄이는 대신 스크롤한다.
+        tab_bar.setElideMode(Qt.TextElideMode.ElideNone)
+        tab_bar.setAccessibleName("뉴스 탭")
         self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.currentChanged.connect(self._on_current_tab_changed)
         tab_bar.tabBarDoubleClicked.connect(self.rename_tab)
@@ -122,6 +142,8 @@ class _MainWindowSetupShellMixin:
         self.btn_refresh.clicked.connect(self.refresh_all)
         self.btn_archive.clicked.connect(self.show_archive_search)
         self.btn_add.clicked.connect(self.add_tab_dialog)
+        self.action_refresh_tab.triggered.connect(self.refresh_current_tab)
+        self.action_reopen_tab.triggered.connect(self.reopen_closed_tab)
         self.action_export.triggered.connect(self.export_data)
         self.action_stats.triggered.connect(self.show_stats_analysis)
         self.action_last_refresh.triggered.connect(self.show_last_sequential_results)
@@ -161,6 +183,8 @@ class _MainWindowSetupShellMixin:
     def setup_shortcuts(self):
         """키보드 단축키 설정"""
         QShortcut(QKeySequence("Ctrl+R"), self, self.refresh_all)
+        QShortcut(QKeySequence("Ctrl+Shift+R"), self, self.refresh_current_tab)
+        QShortcut(QKeySequence("Ctrl+K"), self, self.show_tab_list)
         QShortcut(QKeySequence("Ctrl+T"), self, self.add_tab_dialog)
         QShortcut(QKeySequence("Ctrl+W"), self, self.close_current_tab)
         QShortcut(QKeySequence("Ctrl+S"), self, self.export_data)
@@ -238,7 +262,7 @@ class _MainWindowSetupShellMixin:
                 self._countdown_timer.setInterval(1000)
                 self._countdown_timer.start()
                 self._set_countdown_status_text(
-                    f"⏰ 다음 새로고침 확인: {tick_minutes}분 0초 후"
+                    f"다음 새로고침: {tick_minutes}분 후"
                 )
 
                 self._status_bar().showMessage(
