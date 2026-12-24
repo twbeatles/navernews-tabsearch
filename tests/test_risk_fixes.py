@@ -56,7 +56,7 @@ class TestMainWindowRiskFixes(unittest.TestCase):
         self.assertIn("class TabFetchState", state_src)
         self.assertIn("self._tab_fetch_state", init_src)
         self.assertIn("self._request_start_index", init_src)
-        self.assertIn("fetch_state.last_api_start_index + 100", fetch_src)
+        self.assertIn("next_api_start(fetch_state.last_api_start_index)", fetch_src)
 
     def test_minimize_to_tray_is_handled_in_change_event(self):
         block = inspect.getsource(MainApp.changeEvent)

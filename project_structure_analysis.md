@@ -55,7 +55,7 @@ news_scraper_pro.py
 |---|---|---|
 | 부팅 | `core/bootstrap.py` | QApplication, 단일 인스턴스, pending restore |
 | 런타임 경로 | `core/runtime_support/` | DATA_DIR, portable mode, legacy migration |
-| NAVER API HUB | `core/naver_api.py` | URL, 인증 헤더, 오류 파싱 |
+| NAVER API HUB | `core/naver_api.py` | URL, 인증 헤더, 오류 파싱, 시각별 호출 한도·조회 범위 |
 | DB facade | `core/database.py` | connection pool과 mixin 조립 |
 | DB schema | `core/db_schema_support/` | table/index/schema migration |
 | DB query | `core/db_queries_support/` | fetch/count/archive/analytics query |

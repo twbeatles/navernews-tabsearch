@@ -4,6 +4,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Optional
 
+from core.naver_api import current_search_limits, next_api_start
+
 if TYPE_CHECKING:
     from ui.main_window import MainApp
 
@@ -33,13 +35,13 @@ class _FetchWorkerStateMixin:
         total: Optional[int],
         last_api_start_index: int,
     ) -> bool:
-        last_api_start_index = max(0, int(last_api_start_index or 0))
-        next_start = last_api_start_index + 100
-        if next_start > 1000:
+        max_start = current_search_limits().max_start
+        next_start = next_api_start(last_api_start_index)
+        if next_start > max_start:
             return False
         if total is None:
             return True
-        return next_start <= min(1000, max(0, int(total or 0)))
+        return next_start <= min(max_start, max(0, int(total or 0)))
 
     def _apply_load_more_button_state(
         self: MainApp,

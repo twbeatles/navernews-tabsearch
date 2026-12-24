@@ -32,7 +32,9 @@ class TestPaginationStatePersistence(unittest.TestCase):
         block = inspect.getsource(MainApp.fetch_news)
 
         self.assertIn("self._fetch_cursor_by_key.get(fetch_key, 0)", block)
-        self.assertIn("start_idx = 101", block)
+        self.assertIn(
+            "start_idx = next_api_start(fetch_state.last_api_start_index)", block
+        )
         self.assertNotIn("self.db.get_counts(", block)
 
     def test_main_window_persists_pagination_state_field(self):

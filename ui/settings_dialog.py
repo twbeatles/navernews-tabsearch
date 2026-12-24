@@ -268,6 +268,7 @@ class SettingsDialog(
             "notify_on_refresh": self.chk_notify_on_refresh.isChecked(),
             "api_timeout": int(self.spn_api_timeout.value()),
             "api_sort": normalize_api_sort(self.cb_api_sort.currentData()),
+            "refresh_page_count": int(self.spn_refresh_pages.value()),
             "blocked_publishers": blocked_publishers,
             "preferred_publishers": preferred_publishers,
             "cloud_sync_enabled": self.chk_cloud_sync_enabled.isChecked(),

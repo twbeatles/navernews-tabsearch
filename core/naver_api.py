@@ -7,6 +7,8 @@ Developers Center(openapi.naver.com) 대신 NAVER API HUB를 사용한다.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping, MutableMapping, Tuple
 
 # 뉴스 검색 API (GET)
@@ -52,6 +54,76 @@ def normalize_api_sort(value: Any, fallback: str = DEFAULT_API_SORT) -> str:
     return DEFAULT_API_SORT
 
 
+# --- 호출 한도·조회 범위 ------------------------------------------------------
+# NAVER Cloud Platform 공지: 아래 시각부터 검색 API 전체에 새 제한이 적용된다.
+# 상한을 넘긴 display/start 요청은 오류가 되므로, 시각에 맞춰 자동 전환한다.
+KST = timezone(timedelta(hours=9))
+SEARCH_LIMIT_CHANGE_AT = datetime(2027, 1, 25, 16, 0, tzinfo=KST)
+
+
+@dataclass(frozen=True)
+class SearchApiLimits:
+    daily_calls: int  # Application 당 일 호출 한도
+    max_display: int
+    max_start: int
+    max_total: int  # 한 검색어로 조회할 수 있는 결과 상한
+    sorts: Tuple[str, ...]
+    max_refresh_pages: int  # 새로고침 1회에 이어 받을 수 있는 페이지 수
+
+
+DEFAULT_REFRESH_PAGE_COUNT = 1
+MAX_REFRESH_PAGE_COUNT = 10  # display 20 × 10 = 조회 상한 200건
+
+
+_LIMITS_BEFORE_CHANGE = SearchApiLimits(25000, 100, 1000, 1000, ALLOWED_API_SORTS, 1)
+# 초당 20건 제한도 함께 생기지만, 앱은 탭을 순차 요청하므로 별도 조절기를 두지 않는다.
+_LIMITS_AFTER_CHANGE = SearchApiLimits(
+    5000, 20, 181, 200, ("sim",), MAX_REFRESH_PAGE_COUNT
+)
+
+
+def now_kst() -> datetime:
+    return datetime.now(KST)
+
+
+def current_search_limits(now: datetime | None = None) -> SearchApiLimits:
+    """지금(또는 now 시점) 적용되는 제한. now는 timezone-aware 값이어야 한다."""
+    if (now or now_kst()) >= SEARCH_LIMIT_CHANGE_AT:
+        return _LIMITS_AFTER_CHANGE
+    return _LIMITS_BEFORE_CHANGE
+
+
+def effective_api_sort(value: Any, now: datetime | None = None) -> str:
+    """저장된 정렬 설정을 실제 요청에 쓸 수 있는 값으로 바꾼다."""
+    sort = normalize_api_sort(value)
+    allowed = current_search_limits(now).sorts
+    return sort if sort in allowed else allowed[0]
+
+
+def next_api_start(last_start_index: int) -> int:
+    """'이전 기사 가져오기'가 요청할 다음 start 값."""
+    return max(1, int(last_start_index or 0)) + current_search_limits().max_display
+
+
+def normalize_refresh_page_count(
+    value: Any, fallback: int = DEFAULT_REFRESH_PAGE_COUNT
+) -> int:
+    """새로고침 페이지 수 설정을 1~MAX_REFRESH_PAGE_COUNT로 정규화한다."""
+    try:
+        pages = int(value)
+    except (TypeError, ValueError):
+        pages = int(fallback)
+    return max(1, min(MAX_REFRESH_PAGE_COUNT, pages))
+
+
+def effective_refresh_pages(value: Any, now: datetime | None = None) -> int:
+    """실제로 요청할 페이지 수. 변경 전에는 한 번에 100건을 받으므로 1이다."""
+    return min(
+        normalize_refresh_page_count(value),
+        current_search_limits(now).max_refresh_pages,
+    )
+
+
 def parse_naver_api_error(payload: Any) -> Tuple[str, str]:
     """Search API 평면 오류와 API Gateway 중첩 오류를 모두 파싱한다.
 
@@ -93,18 +165,27 @@ def parse_naver_api_error(payload: Any) -> Tuple[str, str]:
 # https://api.ncloud-docs.com/docs/en/naver-api-hub-search-news
 NAVER_SEARCH_ERROR_HINTS = {
     "SE01": "검색어(query)를 확인하세요. URL·파라미터 오타나 빈 검색어가 원인일 수 있습니다.",
-    "SE02": "display 값은 1~100 범위여야 합니다.",
-    "SE03": "start 값은 1~1,000 범위여야 합니다.",
-    "SE04": "sort 값은 sim(정확도순) 또는 date(최신순)여야 합니다.",
     "SE05": "요청 URL을 확인하세요. (잘못된 검색 API 경로)",
     "SE06": "검색어를 UTF-8로 인코딩해야 합니다.",
     "SE99": "네이버 서버 내부 오류입니다. 잠시 후 다시 시도해주세요.",
 }
+_SORT_LABELS = {"sim": "sim(정확도순)", "date": "date(최신순)"}
 
 
 def naver_error_hint(error_code: str) -> str:
     """Search API 오류 코드(SE01~SE99)에 대한 한글 안내를 반환한다."""
-    return NAVER_SEARCH_ERROR_HINTS.get(str(error_code or "").strip().upper(), "")
+    code = str(error_code or "").strip().upper()
+    limits = current_search_limits()
+    if code == "SE02":
+        return f"display 값은 1~{limits.max_display} 범위여야 합니다."
+    if code == "SE03":
+        return f"start 값은 1~{limits.max_start:,} 범위여야 합니다."
+    if code == "SE04":
+        labels = " 또는 ".join(_SORT_LABELS[sort] for sort in limits.sorts)
+        return f"sort 값은 {labels}여야 합니다."
+    return NAVER_SEARCH_ERROR_HINTS.get(code, "")
+
+
 
 
 def format_naver_http_error(
@@ -124,7 +205,7 @@ def format_naver_http_error(
     if status == 429:
         base = (
             "API 요청 제한 초과 — 잠시 후 다시 시도해주세요. "
-            "(Search API 일일 호출 한도 25,000건에 포함될 수 있으니 "
+            f"(일일 호출 한도 {current_search_limits().daily_calls:,}건을 넘겼을 수 있으니 "
             "자동 새로고침 간격을 확인하세요.)"
         )
         if code:
@@ -164,6 +245,17 @@ __all__ = [
     "NAVER_SEARCH_ERROR_HINTS",
     "ALLOWED_API_SORTS",
     "DEFAULT_API_SORT",
+    "KST",
+    "SEARCH_LIMIT_CHANGE_AT",
+    "SearchApiLimits",
+    "now_kst",
+    "current_search_limits",
+    "effective_api_sort",
+    "next_api_start",
+    "DEFAULT_REFRESH_PAGE_COUNT",
+    "MAX_REFRESH_PAGE_COUNT",
+    "normalize_refresh_page_count",
+    "effective_refresh_pages",
     "naver_auth_headers",
     "normalize_api_sort",
     "naver_error_hint",

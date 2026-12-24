@@ -342,6 +342,7 @@ class TestSettingsLayout(unittest.TestCase):
                 "notify_on_refresh",
                 "api_timeout",
                 "api_sort",
+                "refresh_page_count",
                 "blocked_publishers",
                 "preferred_publishers",
                 "cloud_sync_enabled",

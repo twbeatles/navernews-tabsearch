@@ -39,10 +39,10 @@ class _MainWindowShim:
 class TestLoadMoreTotalGuard(unittest.TestCase):
     def test_helper_formula_source_guard(self):
         src = inspect.getsource(MainApp._compute_load_more_state)
-        self.assertIn("next_start = last_api_start_index + 100", src)
-        self.assertIn("if next_start > 1000:", src)
+        self.assertIn("next_start = next_api_start(last_api_start_index)", src)
+        self.assertIn("if next_start > max_start:", src)
         self.assertIn("if total is None:", src)
-        self.assertIn("return next_start <= min(1000, max(0, int(total or 0)))", src)
+        self.assertIn("return next_start <= min(max_start, max(0, int(total or 0)))", src)
 
     def test_apply_load_more_button_state(self):
         app = _MainWindowShim()

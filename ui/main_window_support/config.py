@@ -106,6 +106,7 @@ class _MainWindowConfigMixin(_MainWindowAutoBackupMixin):
             "search_history": loaded_cfg.get("search_history", []),
             "api_timeout": settings.get("api_timeout", 15),
             "api_sort": normalize_api_sort(settings.get("api_sort", "date")),
+            "refresh_page_count": settings.get("refresh_page_count", 1),
             "blocked_publishers": settings.get("blocked_publishers", []),
             "preferred_publishers": settings.get("preferred_publishers", []),
             "cloud_sync_enabled": settings.get("cloud_sync_enabled", True),
@@ -142,6 +143,7 @@ class _MainWindowConfigMixin(_MainWindowAutoBackupMixin):
         self.search_history = self.config.get("search_history", [])
         self.api_timeout = self.config.get("api_timeout", 15)
         self.api_sort = normalize_api_sort(self.config.get("api_sort", "date"))
+        self.refresh_page_count = self.config.get("refresh_page_count", 1)
         self.cloud_sync_enabled = bool(self.config.get("cloud_sync_enabled", True))
         self.cloud_sync_dir = str(self.config.get("cloud_sync_dir", "") or "")
         self.cloud_sync_interval_minutes = int(
@@ -244,6 +246,7 @@ class _MainWindowConfigMixin(_MainWindowAutoBackupMixin):
                 "notify_on_refresh": self.notify_on_refresh,
                 "api_timeout": self.api_timeout,
                 "api_sort": normalize_api_sort(getattr(self, "api_sort", "date")),
+                "refresh_page_count": getattr(self, "refresh_page_count", 1),
                 "blocked_publishers": blocked_publishers,
                 "preferred_publishers": preferred_publishers,
                 "cloud_sync_enabled": bool(getattr(self, "cloud_sync_enabled", True)),

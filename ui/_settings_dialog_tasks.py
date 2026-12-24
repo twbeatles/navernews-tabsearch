@@ -23,6 +23,7 @@ from core.naver_api import (
     NAVER_NEWS_SEARCH_FORMAT,
     NAVER_NEWS_SEARCH_URL,
     naver_auth_headers,
+    effective_api_sort,
     normalize_api_sort,
     parse_naver_api_error,
 )
@@ -119,7 +120,7 @@ class _SettingsDialogTasksMixin:
                 params={
                     "query": "테스트",
                     "display": 1,
-                    "sort": sort_value,
+                    "sort": effective_api_sort(sort_value),
                     "format": NAVER_NEWS_SEARCH_FORMAT,
                 },
                 timeout=max(5, int(timeout)),

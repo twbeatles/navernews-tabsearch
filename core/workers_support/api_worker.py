@@ -17,6 +17,9 @@ from core.database import (
 from core.naver_api import (
     NAVER_NEWS_SEARCH_FORMAT,
     NAVER_NEWS_SEARCH_URL,
+    current_search_limits,
+    effective_api_sort,
+    effective_refresh_pages,
     format_naver_http_error,
     naver_auth_headers,
     normalize_api_sort,
@@ -79,6 +82,7 @@ class ApiWorker(QObject):
         display_keyword: Optional[str] = None,
         sort: str = "date",
         quota_tracker: Any = None,
+        page_count: int = 1,
     ):
         super().__init__()
         self.cid = client_id
@@ -101,6 +105,7 @@ class ApiWorker(QObject):
         self.session_factory = session_factory
         self.sort = normalize_api_sort(sort)
         self.quota_tracker = quota_tracker
+        self.page_count = page_count
         self._is_running = True
         self._lock = threading.Lock()
         self._destroyed = False
@@ -190,6 +195,93 @@ class ApiWorker(QObject):
                 "API quota record failed: %s", self.display_keyword, exc_info=True
             )
 
+    def _fetch_extra_pages(
+        self,
+        session: RequestGetProtocol,
+        headers: Dict[str, str],
+        params: Dict[str, Any],
+        first_page: Dict[str, Any],
+    ) -> tuple[List[Dict[str, Any]], int, Optional[Dict[str, Any]]]:
+        """설정한 페이지 수까지 이어 받는다.
+
+        뒤 페이지가 실패해도 앞에서 받은 기사는 버리지 않는다. 재시도하지 않고
+        (원본 item, 마지막으로 받은 start, 중단 사유)를 돌려준다.
+        """
+        raw_items = list(first_page.get("items", []))
+        last_start = int(self.start)
+        pages = effective_refresh_pages(self.page_count)
+        if pages <= 1:
+            return raw_items, last_start, None
+
+        limits = current_search_limits()
+        display = int(params["display"])
+        total = int(first_page.get("total", 0) or 0)
+        seen = {(i.get("link"), i.get("originallink")) for i in raw_items}
+        page_size = len(raw_items)
+
+        def _stopped(kind: str, message: str, cooldown: int = 0):
+            logger.warning(
+                "API extra page stopped: kw=%s kind=%s %s",
+                self.display_keyword,
+                kind,
+                message,
+            )
+            return (
+                raw_items,
+                last_start,
+                {"kind": kind, "message": message, "cooldown_seconds": cooldown},
+            )
+
+        for page in range(2, pages + 1):
+            start = last_start + display
+            if page_size < display or start > min(limits.max_start, total):
+                break
+            if bool(getattr(self.quota_tracker, "is_exhausted", False)):
+                return _stopped("quota", "오늘 API 호출 한도에 도달했습니다.")
+            # 초당 요청 한도(20건)를 넘지 않도록 간격을 둔다.
+            time.sleep(0.05)
+            if not self.is_running:
+                break
+            self._safe_emit(
+                self.progress,
+                f"'{self.display_keyword}' 검색 중... ({page}/{pages}페이지)",
+            )
+            try:
+                resp = session.get(
+                    NAVER_NEWS_SEARCH_URL,
+                    headers=headers,
+                    params={**params, "start": start},
+                    timeout=self.timeout,
+                    allow_redirects=False,
+                )
+                self._record_quota_call()
+                status = int(resp.status_code)
+                if status == 429:
+                    cooldown = min(
+                        MAX_FETCH_COOLDOWN_SECONDS,
+                        self._rate_limit_wait_seconds(resp, 0),
+                    )
+                    return _stopped("rate_limit", "API 요청 제한 초과", cooldown)
+                if status != 200:
+                    return _stopped("http_error", f"API 오류 {status}")
+                page_items = list(resp.json().get("items", []))
+            except requests.Timeout:
+                self._record_quota_call()
+                return _stopped("timeout", "요청 시간이 초과되었습니다.")
+            except requests.RequestException as e:
+                return _stopped("network_error", f"네트워크 오류: {e}")
+            except (ValueError, TypeError, AttributeError) as e:
+                return _stopped("http_error", f"응답 파싱 실패: {e}")
+
+            last_start = start
+            page_size = len(page_items)
+            for item in page_items:
+                key = (item.get("link"), item.get("originallink"))
+                if key not in seen:
+                    seen.add(key)
+                    raw_items.append(item)
+        return raw_items, last_start, None
+
     def run(self):
         logger.info(f"ApiWorker 시작: {self.display_keyword}")
 
@@ -245,9 +337,9 @@ class ApiWorker(QObject):
 
                         params = {
                             "query": self.search_query,
-                            "display": 100,
+                            "display": current_search_limits().max_display,
                             "start": self.start,
-                            "sort": self.sort,
+                            "sort": effective_api_sort(self.sort),
                             "format": NAVER_NEWS_SEARCH_FORMAT,
                         }
 
@@ -290,7 +382,8 @@ class ApiWorker(QObject):
                             if cooldown_seconds > MAX_INLINE_RETRY_AFTER_SECONDS:
                                 self._emit_error(
                                     "API 요청 제한 초과. 잠시 후 다시 시도해주세요. "
-                                    "(일일 25,000건 한도 초과 시 자정 이후에 복구됩니다.)",
+                                    f"(일일 {current_search_limits().daily_calls:,}건 "
+                                    "한도 초과 시 자정 이후에 복구됩니다.)",
                                     kind="rate_limit",
                                     status_code=429,
                                     cooldown_seconds=cooldown_seconds,
@@ -309,7 +402,8 @@ class ApiWorker(QObject):
                                 continue
                             self._emit_error(
                                 "API 요청 제한 초과. 잠시 후 다시 시도해주세요. "
-                                "(일일 25,000건 한도 초과 시 자정 이후에 복구됩니다.)",
+                                f"(일일 {current_search_limits().daily_calls:,}건 "
+                                "한도 초과 시 자정 이후에 복구됩니다.)",
                                 kind="rate_limit",
                                 status_code=429,
                                 cooldown_seconds=cooldown_seconds,
@@ -361,7 +455,9 @@ class ApiWorker(QObject):
 
                         with perf_timer("api.parse", f"kw={self.display_keyword}"):
                             data = resp.json()
-                            raw_items = data.get("items", [])
+                            raw_items, last_start, partial_error = (
+                                self._fetch_extra_pages(session, headers, params, data)
+                            )
                             items: List[Dict[str, Any]] = []
                             new_items: List[Dict[str, Any]] = []
                             filtered_count = 0
@@ -565,6 +661,8 @@ class ApiWorker(QObject):
                             "added_count": added_count,
                             "dup_count": dup_count,
                             "lastBuildDate": str(data.get("lastBuildDate", "") or ""),
+                            "last_start": last_start,
+                            "partial_error": partial_error,
                         }
 
                         logger.info(

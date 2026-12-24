@@ -212,6 +212,9 @@ class _ImportStageRuntimeStateMixin:
                         "api_sort", getattr(self, "api_sort", "date")
                     )
                 ),
+                "refresh_page_count": app_settings_overrides.get(
+                    "refresh_page_count", getattr(self, "refresh_page_count", 1)
+                ),
                 "blocked_publishers": blocked_publishers,
                 "preferred_publishers": preferred_publishers,
                 "cloud_sync_enabled": bool(
@@ -287,6 +290,7 @@ class _ImportStageRuntimeStateMixin:
             "auto_backup_minutes": getattr(self, "auto_backup_minutes", 60),
             "api_timeout": self.api_timeout,
             "api_sort": normalize_api_sort(getattr(self, "api_sort", "date")),
+            "refresh_page_count": getattr(self, "refresh_page_count", 1),
             "blocked_publishers": list(getattr(self, "blocked_publishers", [])),
             "preferred_publishers": list(getattr(self, "preferred_publishers", [])),
             "cloud_sync_enabled": bool(getattr(self, "cloud_sync_enabled", True)),
@@ -378,6 +382,7 @@ class _ImportStageRuntimeStateMixin:
         )
         self.api_timeout = int(runtime_snapshot["api_timeout"])
         self.api_sort = normalize_api_sort(runtime_snapshot.get("api_sort", "date"))
+        self.refresh_page_count = runtime_snapshot.get("refresh_page_count", 1)
         self.blocked_publishers = list(runtime_snapshot["blocked_publishers"])
         self.preferred_publishers = list(runtime_snapshot["preferred_publishers"])
         self.cloud_sync_enabled = bool(runtime_snapshot.get("cloud_sync_enabled", True))
@@ -450,6 +455,7 @@ class _ImportStageRuntimeStateMixin:
         )
         self.api_timeout = normalized_settings["api_timeout"]
         self.api_sort = normalize_api_sort(normalized_settings.get("api_sort", "date"))
+        self.refresh_page_count = normalized_settings.get("refresh_page_count", 1)
         self.cloud_sync_enabled = bool(
             normalized_settings.get("cloud_sync_enabled", True)
         )

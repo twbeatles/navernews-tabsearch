@@ -3,19 +3,22 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from core.naver_api import current_search_limits
+
 if TYPE_CHECKING:
     from ui.settings_dialog import SettingsDialog
 
 
 class _SettingsDialogDocsMixin:
     def get_help_html(self: SettingsDialog) -> str:
-        return """
+        daily_limit = f"{current_search_limits().daily_calls:,}"
+        return f"""
         <html>
         <body style="font-family:'맑은 고딕',sans-serif; line-height:1.6;">
             <h3>시작하기</h3>
             <ul>
                 <li>네이버 클라우드 플랫폼 콘솔에서 NAVER API HUB 이용을 신청하고, 검색(뉴스) API가 포함된 Application을 등록합니다.</li>
-                <li>발급된 Client ID / Client Secret을 <b>더보기 → 설정 → 일반</b>에 입력하고 <b>키 확인</b>으로 검증합니다. 키 확인 1회도 일 25,000건 한도에 포함됩니다.</li>
+                <li>발급된 Client ID / Client Secret을 <b>더보기 → 설정 → 일반</b>에 입력하고 <b>키 확인</b>으로 검증합니다. 키 확인 1회도 일 {daily_limit}건 한도에 포함됩니다.</li>
                 <li>기존 네이버 개발자센터 키는 사용할 수 없습니다. API HUB에서 새로 발급받아야 합니다.</li>
             </ul>
             <h3>탭 만들기</h3>
@@ -31,7 +34,9 @@ class _SettingsDialogDocsMixin:
                 <li>제목을 누르면 브라우저에서 열리고 읽음으로 표시됩니다.</li>
                 <li>기사 아래의 <b>북마크</b>, <b>공유</b>(제목과 링크 복사)를 바로 쓸 수 있습니다.</li>
                 <li>메모, 태그, 읽음 전환, 출처 차단/선호, 삭제는 기사를 <b>우클릭</b>하면 나옵니다. 네이버 기사는 <b>원문으로 열기</b>로 원문 링크를 바로 열 수 있습니다.</li>
-                <li><b>설정 → 일반</b>의 <b>검색 정렬</b>에서 최신순(date)·정확도순(sim)을 고를 수 있고, API 키 영역에서 오늘 호출량(일 25,000건 한도)을 확인합니다.</li>
+                <li>API 키 영역에서 오늘 호출량(일 {daily_limit}건 한도)을 확인합니다.</li>
+                <li><b>설정 → 일반</b>의 <b>검색 정렬</b>은 2027-01-25 16시 전까지 최신순(date)·정확도순(sim) 중에서 고릅니다. 그 뒤로는 네이버 API가 최신순을 제공하지 않아 정확도순만 쓰며, 한 번에 20건, 검색어당 최대 200건까지 가져옵니다.</li>
+                <li><b>설정 → 일반</b>의 <b>새로고침 분량</b>(1~10페이지, 기본 1)으로 새로고침 한 번에 받을 양을 정합니다. 2027-01-25 16시부터 적용되며 1페이지(20건)마다 API 호출 1회를 씁니다.</li>
                 <li><b>더 보기</b>는 이미 저장된 기사를 더 표시하고, <b>이전 기사 가져오기</b>는 네이버에서 더 오래된 기사를 받아옵니다.</li>
             </ul>
             <h3>필터</h3>

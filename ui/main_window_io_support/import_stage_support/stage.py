@@ -58,6 +58,7 @@ class _ImportStageApplyMixin:
             "auto_backup_minutes": getattr(self, "auto_backup_minutes", 60),
             "api_timeout": self.api_timeout,
             "api_sort": normalize_api_sort(getattr(self, "api_sort", "date")),
+            "refresh_page_count": getattr(self, "refresh_page_count", 1),
             "blocked_publishers": getattr(self, "blocked_publishers", []),
             "preferred_publishers": getattr(self, "preferred_publishers", []),
             "cloud_sync_enabled": bool(getattr(self, "cloud_sync_enabled", True)),
@@ -185,6 +186,7 @@ class _ImportStageApplyMixin:
                     "auto_backup_minutes", 60
                 ),
                 "api_timeout": normalized_settings["api_timeout"],
+                "refresh_page_count": normalized_settings.get("refresh_page_count", 1),
                 "api_sort": normalize_api_sort(
                     normalized_settings.get("api_sort", "date")
                 ),

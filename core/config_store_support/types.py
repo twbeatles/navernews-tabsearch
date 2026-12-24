@@ -28,6 +28,7 @@ class AppSettings(TypedDict):
     notify_on_refresh: bool
     api_timeout: int
     api_sort: str
+    refresh_page_count: int
     blocked_publishers: List[str]
     preferred_publishers: List[str]
     cloud_sync_enabled: bool
@@ -69,6 +70,7 @@ DEFAULT_CONFIG: AppConfig = {
         "notify_on_refresh": False,
         "api_timeout": 15,
         "api_sort": "date",
+        "refresh_page_count": 1,
         "blocked_publishers": [],
         "preferred_publishers": [],
         "cloud_sync_enabled": True,

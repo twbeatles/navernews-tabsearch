@@ -22,7 +22,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core.naver_api import normalize_api_sort
+from core.naver_api import (
+    MAX_REFRESH_PAGE_COUNT,
+    current_search_limits,
+    effective_api_sort,
+    normalize_refresh_page_count,
+)
 from core.notifications import NotificationSound
 from core.startup import StartupManager
 from ui._settings_dialog_tasks import CLEAN_ALL_LABEL, CLEAN_OLD_LABEL
@@ -125,10 +130,11 @@ class _SettingsDialogContentMixin:
         self.btn_validate = QPushButton("키 확인")
         self.btn_validate.clicked.connect(self.validate_api_key)
 
-        self.lbl_quota = QLabel("오늘 API 호출: - / 25,000건")
+        daily_limit = current_search_limits().daily_calls
+        self.lbl_quota = QLabel(f"오늘 API 호출: - / {daily_limit:,}건")
         self.lbl_quota.setWordWrap(True)
         self.lbl_quota_hint = self._hint_label(
-            "※ '키 확인' 1회도 오늘 API 호출 한도(25,000건)에 포함됩니다."
+            f"※ '키 확인' 1회도 오늘 API 호출 한도({daily_limit:,}건)에 포함됩니다."
         )
 
         form.addWidget(QLabel("Client ID:"), 0, 0)
@@ -165,12 +171,16 @@ class _SettingsDialogContentMixin:
                     os.path.join(DATA_DIR, "api_quota.json")
                 )
             except Exception:
-                label.setText("오늘 API 호출: - / 25,000건")
+                label.setText(
+                    f"오늘 API 호출: - / {current_search_limits().daily_calls:,}건"
+                )
                 return
         try:
             label.setText(tracker.summary_text())
         except Exception:
-            label.setText("오늘 API 호출: - / 25,000건")
+            label.setText(
+                f"오늘 API 호출: - / {current_search_limits().daily_calls:,}건"
+            )
 
     def _build_general_group(self: SettingsDialog) -> QGroupBox:
         group = QGroupBox("일반")
@@ -217,10 +227,29 @@ class _SettingsDialogContentMixin:
         self.spn_api_timeout.setValue(max(5, min(60, timeout_value)))
 
         self.cb_api_sort = NoScrollComboBox()
-        self.cb_api_sort.addItem("최신순 (date)", "date")
-        self.cb_api_sort.addItem("정확도순 (sim)", "sim")
-        configured_sort = normalize_api_sort(self.config.get("api_sort", "date"))
-        self.cb_api_sort.setCurrentIndex(1 if configured_sort == "sim" else 0)
+        allowed_sorts = current_search_limits().sorts
+        for label, sort in (("최신순 (date)", "date"), ("정확도순 (sim)", "sim")):
+            if sort in allowed_sorts:
+                self.cb_api_sort.addItem(label, sort)
+        configured_sort = effective_api_sort(self.config.get("api_sort", "date"))
+        self.cb_api_sort.setCurrentIndex(
+            max(0, self.cb_api_sort.findData(configured_sort))
+        )
+        self.lbl_api_sort_hint = self._hint_label(
+            "※ 2027-01-25 16시부터 네이버 API가 최신순을 제공하지 않아 "
+            "정확도순으로 가져옵니다. 한 번에 20건, 검색어당 최대 200건입니다."
+        )
+
+        self.spn_refresh_pages = QSpinBox()
+        self.spn_refresh_pages.setRange(1, MAX_REFRESH_PAGE_COUNT)
+        self.spn_refresh_pages.setSuffix("페이지")
+        self.spn_refresh_pages.setValue(
+            normalize_refresh_page_count(self.config.get("refresh_page_count", 1))
+        )
+        self.lbl_refresh_pages_hint = self._hint_label(
+            "※ 2027-01-25 16시부터 적용됩니다. 1페이지는 20건이며 API 호출 1회입니다. "
+            "페이지를 늘리면 일일 한도를 그만큼 더 씁니다."
+        )
 
         self.txt_blocked_publishers = QLineEdit(
             ", ".join(str(item) for item in self.config.get("blocked_publishers", []))
@@ -244,10 +273,14 @@ class _SettingsDialogContentMixin:
         form.addWidget(self.spn_api_timeout, 3, 1)
         form.addWidget(QLabel("검색 정렬:"), 4, 0)
         form.addWidget(self.cb_api_sort, 4, 1)
-        form.addWidget(QLabel("차단 출처:"), 5, 0)
-        form.addWidget(self.txt_blocked_publishers, 5, 1)
-        form.addWidget(QLabel("선호 출처:"), 6, 0)
-        form.addWidget(self.txt_preferred_publishers, 6, 1)
+        form.addWidget(self.lbl_api_sort_hint, 5, 1)
+        form.addWidget(QLabel("새로고침 분량:"), 6, 0)
+        form.addWidget(self.spn_refresh_pages, 6, 1)
+        form.addWidget(self.lbl_refresh_pages_hint, 7, 1)
+        form.addWidget(QLabel("차단 출처:"), 8, 0)
+        form.addWidget(self.txt_blocked_publishers, 8, 1)
+        form.addWidget(QLabel("선호 출처:"), 9, 0)
+        form.addWidget(self.txt_preferred_publishers, 9, 1)
 
         group.setLayout(form)
         return group

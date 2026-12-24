@@ -9,7 +9,11 @@ from typing import TYPE_CHECKING, Callable
 from PySide6.QtCore import QObject, QThread, Slot
 from PySide6.QtWidgets import QMessageBox
 
-from core.naver_api import normalize_api_sort
+from core.naver_api import (
+    current_search_limits,
+    next_api_start,
+    normalize_api_sort,
+)
 from core.query_parser import build_fetch_key, parse_search_query, parse_tab_query
 from core.validation import ValidationUtils
 from core.worker_registry import WorkerHandle
@@ -130,7 +134,8 @@ class _FetchWorkerStartMixin:
             if quota_exhausted:
                 action = "더 불러오기" if is_more else "새로고침"
                 quota_msg = (
-                    f"오늘 API 호출 한도(25,000건)를 모두 사용해 {action}을(를) "
+                    f"오늘 API 호출 한도({current_search_limits().daily_calls:,}건)를 "
+                    f"모두 사용해 {action}을(를) "
                     "실행할 수 없습니다. 자정 이후에 다시 시도해주세요."
                 )
                 logger.info("Fetch blocked by daily API quota: kw=%s", keyword)
@@ -182,15 +187,14 @@ class _FetchWorkerStartMixin:
             persisted_cursor = int(self._fetch_cursor_by_key.get(fetch_key, 0) or 0)
             if persisted_cursor > fetch_state.last_api_start_index:
                 fetch_state.last_api_start_index = persisted_cursor
-            if fetch_state.last_api_start_index > 0:
-                start_idx = fetch_state.last_api_start_index + 100
-            else:
-                start_idx = 101
-            if start_idx > 1000:
+            start_idx = next_api_start(fetch_state.last_api_start_index)
+            limits = current_search_limits()
+            if start_idx > limits.max_start:
                 reply = QMessageBox.question(
                     self,
                     "API 조회 한도 알림",
-                    "네이버 검색 API는 최대 1,000건까지만 조회할 수 있습니다.\n\n"
+                    f"네이버 검색 API는 최대 {limits.max_total:,}건까지만 "
+                    "조회할 수 있습니다.\n\n"
                     "페이징 커서를 초기화하고 처음(최신 기사)부터 다시 조회하시겠습니까?",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No,
@@ -268,6 +272,7 @@ class _FetchWorkerStartMixin:
             display_keyword=keyword,
             sort=normalize_api_sort(getattr(self, "api_sort", "date")),
             quota_tracker=getattr(self, "_api_quota", None),
+            page_count=1 if is_more else getattr(self, "refresh_page_count", 1),
         )
         thread = QThread()
         worker.moveToThread(thread)

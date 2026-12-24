@@ -58,6 +58,10 @@ class _FetchWorkerCompletionMixin:
             if request_id is not None:
                 completed_start_idx = self._request_start_index.get(request_id)
                 if completed_start_idx is not None:
+                    # 여러 페이지를 받았으면 커서는 마지막 페이지를 가리켜야 한다.
+                    completed_start_idx = int(
+                        result.get("last_start") or completed_start_idx
+                    )
                     self._tab_fetch_state.setdefault(
                         keyword,
                         self._make_tab_fetch_state(),
@@ -198,6 +202,19 @@ class _FetchWorkerCompletionMixin:
                 )
                 last_by_keyword[keyword] = time.time()
                 self._last_auto_refresh_by_keyword = last_by_keyword
+
+            partial_error = result.get("partial_error")
+            if partial_error:
+                cooldown = int(partial_error.get("cooldown_seconds", 0) or 0)
+                if cooldown > 0:
+                    self._set_fetch_cooldown(
+                        cooldown, reason=str(partial_error.get("kind", ""))
+                    )
+                if not is_sequential:
+                    self.show_warning_toast(
+                        f"'{keyword}' 일부 페이지만 가져왔습니다. "
+                        f"{partial_error.get('message', '')}"
+                    )
 
             self._network_error_count = 0
             self._network_available = True

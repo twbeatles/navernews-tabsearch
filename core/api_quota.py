@@ -1,6 +1,7 @@
 """NAVER API HUB Search API 일일 호출량 추적.
 
-공식 문서 기준 Search API 일일 호출 한도는 25,000건이다.
+일일 호출 한도는 `core.naver_api.current_search_limits()`를 따른다
+(2027-01-25 16:00 KST부터 25,000건 → 5,000건).
 한도 초과는 429/오류로 사후 대응만 가능하므로, 실제 HTTP 요청 건수를
 날짜별로 집계해 사전에 잔여량을 보여주고 한도 도달 시 차단을 돕는다.
 """
@@ -14,16 +15,20 @@ import tempfile
 from datetime import datetime
 from typing import Any, Dict, Tuple
 
+from core.naver_api import current_search_limits
+
 logger = logging.getLogger(__name__)
 
-# 공식 문서: Search API 하루 호출 한도 25,000회
-DAILY_API_CALL_LIMIT = 25000
 # 사용량이 이 비율에 도달하면 1회 경고를 보낸다.
 QUOTA_WARN_RATIO = 0.8
 
 
 def _today_key(now: datetime | None = None) -> str:
     return (now or datetime.now()).date().isoformat()
+
+
+def daily_api_call_limit() -> int:
+    return current_search_limits().daily_calls
 
 
 class DailyApiQuotaTracker:
@@ -107,18 +112,18 @@ class DailyApiQuotaTracker:
 
     @property
     def remaining(self) -> int:
-        return max(0, DAILY_API_CALL_LIMIT - self.count)
+        return max(0, daily_api_call_limit() - self.count)
 
     @property
     def is_exhausted(self) -> bool:
-        return self.count >= DAILY_API_CALL_LIMIT
+        return self.count >= daily_api_call_limit()
 
     def should_warn(self) -> bool:
         """경고 임계 최초 도달 시 True를 1회 반환한다."""
         self._rollover_if_needed()
         if self._warned:
             return False
-        if self._count < int(DAILY_API_CALL_LIMIT * QUOTA_WARN_RATIO):
+        if self._count < int(daily_api_call_limit() * QUOTA_WARN_RATIO):
             return False
         self._warned = True
         self._save()
@@ -133,13 +138,13 @@ class DailyApiQuotaTracker:
         """설정 화면에 보여줄 한 줄 요약."""
         _date, count, remaining = self.usage()
         return (
-            f"오늘 API 호출: {count:,} / {DAILY_API_CALL_LIMIT:,}건"
+            f"오늘 API 호출: {count:,} / {daily_api_call_limit():,}건"
             f" (잔여 {remaining:,}건)"
         )
 
 
 __all__ = [
-    "DAILY_API_CALL_LIMIT",
+    "daily_api_call_limit",
     "QUOTA_WARN_RATIO",
     "DailyApiQuotaTracker",
 ]

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from typing import Any, cast
 
-from core.api_quota import DAILY_API_CALL_LIMIT, DailyApiQuotaTracker
+from core.api_quota import daily_api_call_limit, DailyApiQuotaTracker
 from ui.main_window_fetch_support.worker_flow_support.completion import (
     _FetchWorkerCompletionMixin,
 )
@@ -68,7 +68,7 @@ class TestFetchQuotaBlock(unittest.TestCase):
     def test_quota_warning_surfaces_once_at_threshold(self):
         with tempfile.TemporaryDirectory() as td:
             tracker = DailyApiQuotaTracker(str(Path(td) / "quota.json"))
-            tracker.record_call(int(DAILY_API_CALL_LIMIT * 0.8))
+            tracker.record_call(int(daily_api_call_limit() * 0.8))
             dummy = _FetchQuotaDummy(tracker)
 
             cast(Any, _FetchWorkerCompletionMixin)._maybe_warn_api_quota(dummy)

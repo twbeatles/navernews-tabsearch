@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from core.api_quota import (
-    DAILY_API_CALL_LIMIT,
+    daily_api_call_limit,
     DailyApiQuotaTracker,
 )
 
@@ -16,12 +16,12 @@ class TestDailyApiQuotaTracker(unittest.TestCase):
             tracker = DailyApiQuotaTracker(str(Path(td) / "quota.json"))
             count, remaining = tracker.record_call()
             self.assertEqual(count, 1)
-            self.assertEqual(remaining, DAILY_API_CALL_LIMIT - 1)
+            self.assertEqual(remaining, daily_api_call_limit() - 1)
             self.assertFalse(tracker.is_exhausted)
             date, count2, remaining2 = tracker.usage()
             self.assertEqual(date, datetime.now().date().isoformat())
             self.assertEqual(count2, 1)
-            self.assertEqual(remaining2, DAILY_API_CALL_LIMIT - 1)
+            self.assertEqual(remaining2, daily_api_call_limit() - 1)
 
     def test_state_persists_across_instances(self):
         with tempfile.TemporaryDirectory() as td:
@@ -36,7 +36,7 @@ class TestDailyApiQuotaTracker(unittest.TestCase):
     def test_exhausted_at_daily_limit(self):
         with tempfile.TemporaryDirectory() as td:
             tracker = DailyApiQuotaTracker(str(Path(td) / "quota.json"))
-            tracker.record_call(DAILY_API_CALL_LIMIT - 1)
+            tracker.record_call(daily_api_call_limit() - 1)
             self.assertFalse(tracker.is_exhausted)
             tracker.record_call()
             self.assertTrue(tracker.is_exhausted)
@@ -46,7 +46,7 @@ class TestDailyApiQuotaTracker(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             path = str(Path(td) / "quota.json")
             tracker = DailyApiQuotaTracker(path)
-            tracker.record_call(int(DAILY_API_CALL_LIMIT * 0.8) - 1)
+            tracker.record_call(int(daily_api_call_limit() * 0.8) - 1)
             self.assertFalse(tracker.should_warn())
             tracker.record_call()
             self.assertTrue(tracker.should_warn())

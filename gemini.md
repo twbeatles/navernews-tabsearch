@@ -48,6 +48,7 @@ Root modules such as `database_manager.py`, `query_parser.py`, `workers.py`, and
 - Shared helpers live in `core/naver_api.py` and must be used by both `ApiWorker` and settings validation.
 - Do **not** restore legacy `openapi.naver.com` or `X-Naver-Client-*` headers.
 - Config still stores `client_id` / `client_secret` field names; values must be API HUB credentials.
+- From 2027-01-25 16:00 KST: 5,000 calls/day, 20/sec, `display` <= 20, `start` <= 181, `total` <= 200, no `sort=date`. Use `current_search_limits()` / `effective_api_sort()` from `core/naver_api.py`; never hardcode these values.
 - Parse both Search flat errors and API Gateway nested `error` objects via `parse_naver_api_error`.
 - Map HTTP 401/403 to `auth_error` for UI messaging.
 

@@ -27,6 +27,18 @@ import importlib.util
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def _pin_search_api_clock(monkeypatch):
+    """API 제한은 시각에 따라 바뀌므로 테스트는 변경 전 시각에 고정한다."""
+    from datetime import timedelta
+
+    from core import naver_api
+
+    before_change = naver_api.SEARCH_LIMIT_CHANGE_AT - timedelta(days=1)
+    monkeypatch.setattr(naver_api, "now_kst", lambda: before_change)
+
+
 _OPTIONAL_DEPENDENCIES = ("PySide6", "cryptography")
 
 

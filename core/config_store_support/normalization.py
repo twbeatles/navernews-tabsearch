@@ -17,7 +17,11 @@ from core.config_store_support.types import (
     AppConfig,
 )
 from core.content_filters import normalize_publisher_filter_lists
-from core.naver_api import normalize_api_sort
+from core.naver_api import (
+    MAX_REFRESH_PAGE_COUNT,
+    normalize_api_sort,
+    normalize_refresh_page_count,
+)
 from core.publisher_aliases import normalize_publisher_aliases
 from core.query_parser import build_fetch_key, has_positive_keyword, parse_search_query
 
@@ -383,6 +387,10 @@ def normalize_import_settings(
         baseline["api_sort"] = normalize_api_sort(
             fallback_settings.get("api_sort"), baseline["api_sort"]
         )
+        baseline["refresh_page_count"] = normalize_refresh_page_count(
+            fallback_settings.get("refresh_page_count"),
+            baseline["refresh_page_count"],
+        )
         baseline["blocked_publishers"], baseline["preferred_publishers"] = (
             normalize_publisher_filter_lists(
                 fallback_settings.get(
@@ -426,6 +434,9 @@ def normalize_import_settings(
         "notify_on_refresh": bool(baseline["notify_on_refresh"]),
         "api_timeout": max(5, min(60, int(baseline["api_timeout"]))),
         "api_sort": normalize_api_sort(baseline["api_sort"]),
+        "refresh_page_count": normalize_refresh_page_count(
+            baseline["refresh_page_count"]
+        ),
         "blocked_publishers": list(baseline["blocked_publishers"]),
         "preferred_publishers": list(baseline["preferred_publishers"]),
         "cloud_sync_enabled": bool(baseline["cloud_sync_enabled"]),
@@ -445,6 +456,7 @@ def normalize_import_settings(
         "theme_index": (0, 2),
         "refresh_interval_index": (0, 5),
         "api_timeout": (5, 60),
+        "refresh_page_count": (1, MAX_REFRESH_PAGE_COUNT),
     }
     bool_fields = [
         "notification_enabled",
@@ -617,6 +629,9 @@ def normalize_loaded_config(raw: Dict[str, Any]) -> AppConfig:
         app_cfg["api_timeout"] = max(
             5, min(60, _to_int(app_raw.get("api_timeout"), app_cfg["api_timeout"]))
         )
+        app_cfg["refresh_page_count"] = normalize_refresh_page_count(
+            app_raw.get("refresh_page_count"), app_cfg["refresh_page_count"]
+        )
         app_cfg["blocked_publishers"], app_cfg["preferred_publishers"] = (
             normalize_publisher_filter_lists(
                 app_raw.get("blocked_publishers", app_cfg["blocked_publishers"]),
@@ -719,6 +734,9 @@ def normalize_loaded_config(raw: Dict[str, Any]) -> AppConfig:
     )
     app_cfg["api_timeout"] = max(
         5, min(60, _to_int(raw.get("api_timeout"), app_cfg["api_timeout"]))
+    )
+    app_cfg["refresh_page_count"] = normalize_refresh_page_count(
+        raw.get("refresh_page_count"), app_cfg["refresh_page_count"]
     )
     app_cfg["blocked_publishers"], app_cfg["preferred_publishers"] = (
         normalize_publisher_filter_lists(

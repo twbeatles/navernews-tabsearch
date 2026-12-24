@@ -47,6 +47,7 @@ class _MainWindowSettingsDialogsMixin:
             "auto_backup_minutes": getattr(self, "auto_backup_minutes", 60),
             "api_timeout": self.api_timeout,
             "api_sort": normalize_api_sort(getattr(self, "api_sort", "date")),
+            "refresh_page_count": getattr(self, "refresh_page_count", 1),
             "blocked_publishers": getattr(self, "blocked_publishers", []),
             "preferred_publishers": getattr(self, "preferred_publishers", []),
             "cloud_sync_enabled": bool(getattr(self, "cloud_sync_enabled", True)),
@@ -127,6 +128,7 @@ class _MainWindowSettingsDialogsMixin:
                 "auto_backup_minutes": getattr(self, "auto_backup_minutes", 60),
                 "api_timeout": self.api_timeout,
                 "api_sort": normalize_api_sort(getattr(self, "api_sort", "date")),
+                "refresh_page_count": getattr(self, "refresh_page_count", 1),
                 "blocked_publishers": getattr(self, "blocked_publishers", []),
                 "preferred_publishers": getattr(self, "preferred_publishers", []),
                 "cloud_sync_enabled": bool(getattr(self, "cloud_sync_enabled", True)),
@@ -379,6 +381,7 @@ class _MainWindowSettingsDialogsMixin:
         self.sound_enabled = data.get("sound_enabled", True)
         self.api_timeout = data.get("api_timeout", 15)
         self.api_sort = normalize_api_sort(data.get("api_sort", "date"))
+        self.refresh_page_count = data.get("refresh_page_count", 1)
         self.cloud_sync_enabled = bool(data.get("cloud_sync_enabled", True))
         self.cloud_sync_dir = str(data.get("cloud_sync_dir", "") or "")
         self.cloud_sync_interval_minutes = int(

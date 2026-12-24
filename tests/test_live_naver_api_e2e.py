@@ -3,7 +3,11 @@ import os
 import pytest
 import requests
 
-from core.naver_api import NAVER_NEWS_SEARCH_URL, naver_auth_headers
+from core.naver_api import (
+    NAVER_NEWS_SEARCH_URL,
+    effective_api_sort,
+    naver_auth_headers,
+)
 
 
 def test_live_naver_api_hub_search_contract():
@@ -19,7 +23,7 @@ def test_live_naver_api_hub_search_contract():
     response = requests.get(
         NAVER_NEWS_SEARCH_URL,
         headers=naver_auth_headers(client_id, client_secret),
-        params={"query": "OpenAI", "display": 1, "start": 1, "sort": "date"},
+        params={"query": "OpenAI", "display": 1, "start": 1, "sort": effective_api_sort("date")},
         timeout=(5, 15),
         allow_redirects=False,
     )
