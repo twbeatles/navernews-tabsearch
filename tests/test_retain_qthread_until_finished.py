@@ -71,8 +71,11 @@ def test_retain_qthread_registers_running_thread():
         lifecycle.retain_qthread_until_finished(thread, worker)
         assert id(thread) in lifecycle._DETACHED_WORKERS
         retained = lifecycle._DETACHED_WORKERS[id(thread)]
-        assert thread in retained
-        assert worker in retained
+        assert isinstance(retained, tuple) and len(retained) == 2
+        retained_at, payload = retained
+        assert isinstance(retained_at, float)
+        assert thread in payload
+        assert worker in payload
     finally:
         _clear_detached()
 

@@ -128,9 +128,13 @@ class _FakeApp:
 class _FakeEvent:
     def __init__(self):
         self.accept_calls = 0
+        self.ignore_calls = 0
 
     def accept(self):
         self.accept_calls += 1
+
+    def ignore(self):
+        self.ignore_calls += 1
 
 
 class _DummyCloseMain:

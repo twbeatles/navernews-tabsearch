@@ -9,6 +9,7 @@ from ui.main_window_io_support.exports import (
     _export_item_markdown,
     _export_row,
     _spreadsheet_safe_csv_cell,
+    _unsanitize_imported_csv_cell,
     export_items_to_csv,
     import_bookmarks_notes_from_csv,
 )
@@ -231,6 +232,58 @@ class TestCsvImportExportHardening(unittest.TestCase):
                     + result["failed"],
                 )
                 self.assertEqual(context.reports[-1]["payload"]["unchanged"], 1)
+            finally:
+                db.close()
+
+    def test_formula_escape_round_trips_through_import(self):
+        self.assertEqual(_unsanitize_imported_csv_cell("'=1+1"), "=1+1")
+        self.assertEqual(
+            _unsanitize_imported_csv_cell("' \t=HYPERLINK('x')"), " \t=HYPERLINK('x')"
+        )
+        self.assertEqual(_unsanitize_imported_csv_cell("'hello"), "'hello")
+        self.assertEqual(_unsanitize_imported_csv_cell("plain"), "plain")
+        self.assertEqual(_unsanitize_imported_csv_cell(""), "")
+
+    def test_csv_import_restores_export_escaped_note_verbatim(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db = DatabaseManager(str(root / "news.db"))
+            try:
+                db.upsert_news(
+                    [
+                        {
+                            "title": "one",
+                            "link": "https://example.com/1",
+                            "pubDate": "",
+                            "description": "",
+                        }
+                    ],
+                    "AI",
+                    query_key="ai|",
+                )
+                path = root / "state.csv"
+                with path.open("w", newline="", encoding="utf-8-sig") as handle:
+                    writer = csv.writer(handle)
+                    writer.writerow(["링크", "북마크", "메모"])
+                    writer.writerow(
+                        [
+                            "https://example.com/1",
+                            "북마크",
+                            _spreadsheet_safe_csv_cell("=1+1"),
+                        ]
+                    )
+                    writer.writerow(
+                        [
+                            "https://example.com/1",
+                            "북마크",
+                            _spreadsheet_safe_csv_cell("=1+1"),
+                        ]
+                    )
+                result = import_bookmarks_notes_from_csv(_Context(), db, str(path))
+                self.assertEqual(result["updated"], 1)
+                self.assertEqual(result["unchanged"], 1)
+                row = db.fetch_news("AI", query_key="ai|")[0]
+                self.assertEqual(str(row["notes"] or ""), "=1+1")
             finally:
                 db.close()
 

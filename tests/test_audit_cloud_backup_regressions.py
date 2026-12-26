@@ -414,12 +414,10 @@ def test_overlapping_backup_returns_without_creating_artifacts(backup_manager):
 
 def test_failed_online_snapshot_never_falls_back_to_live_file_copy(backup_manager):
     manager = backup_manager
+    # 라이브 DB/WAL 직접 복사는 스냅샷 일관성을 깰 수 있어 제공하지 않는다.
+    assert not hasattr(manager, "_copy_db_with_sidecars")
     good = Path(manager.create_backup(True, "auto"))
     before = payload_hashes(good)
-    with (
-        mock.patch.object(manager, "_snapshot_db", return_value=False),
-        mock.patch.object(manager, "_copy_db_with_sidecars") as raw_copy,
-    ):
+    with mock.patch.object(manager, "_snapshot_db", return_value=False):
         assert manager.create_backup(True, "auto") is None
-        raw_copy.assert_not_called()
     assert payload_hashes(good) == before

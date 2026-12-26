@@ -5,7 +5,12 @@ from typing import Any, Callable, Dict
 from PySide6.QtCore import QThread, QTimer, Signal
 
 logger = logging.getLogger(__name__)
-_DETACHED_WORKERS: Dict[int, Any] = {}
+# Detached workers kept alive until their native thread finishes. Entries are
+# (monotonic timestamp, retained payload) tuples; the payload is either one
+# worker or a (thread, *objects) tuple. The registry is intentionally bounded:
+# a worker that never finishes must not pollute shutdown decisions forever.
+_DETACHED_WORKERS: Dict[int, tuple] = {}
+MAX_DETACHED_WORKERS = 128
 _ACTIVE_FINISH_WATCHERS: set = set()
 
 
@@ -17,8 +22,8 @@ def request_background_shutdown(workers: Any, wait_ms: int = 1000) -> bool:
     The caller keeps the event loop and parent alive when this returns False.
     """
     candidates = list(workers)
-    for retained in list(_DETACHED_WORKERS.values()):
-        candidates.extend(retained if isinstance(retained, tuple) else (retained,))
+    for _retained_at, payload in list(_DETACHED_WORKERS.values()):
+        candidates.extend(payload if isinstance(payload, tuple) else (payload,))
     pending = []
     seen = set()
     for worker in candidates:
@@ -133,17 +138,71 @@ def delete_qthread_when_finished(worker: Any) -> bool:
     return connect_qthread_finished(worker, lambda *_args: _safe_delete_later(worker))
 
 
+def _detached_payload_is_settled(payload: Any) -> bool:
+    """True only when every checkable object in the payload has stopped.
+
+    Conservative: a payload with no observable running state is never treated
+    as settled, so the cap below cannot drop a worker that might still run.
+    """
+    members = payload if isinstance(payload, tuple) else (payload,)
+    observed = False
+    for member in members:
+        is_running = getattr(member, "isRunning", None)
+        if not callable(is_running):
+            continue
+        observed = True
+        try:
+            if is_running():
+                return False
+        except RuntimeError:
+            continue
+    return observed
+
+
+def _enforce_detached_cap() -> None:
+    """Keep the detached registry bounded without dropping running workers."""
+    overflow = len(_DETACHED_WORKERS) - MAX_DETACHED_WORKERS
+    if overflow <= 0:
+        return
+    by_age = sorted(_DETACHED_WORKERS.items(), key=lambda item: item[1][0])
+    evicted = 0
+    for key, (_retained_at, payload) in by_age:
+        if evicted >= overflow:
+            break
+        if not _detached_payload_is_settled(payload):
+            continue
+        _DETACHED_WORKERS.pop(key, None)
+        members = payload if isinstance(payload, tuple) else (payload,)
+        for member in members:
+            _safe_delete_later(member)
+        evicted += 1
+    if evicted:
+        logger.warning(
+            "Detached worker registry over cap: evicted %s settled entries (%s/%s)",
+            evicted,
+            len(_DETACHED_WORKERS),
+            MAX_DETACHED_WORKERS,
+        )
+    if len(_DETACHED_WORKERS) > MAX_DETACHED_WORKERS:
+        logger.error(
+            "Detached worker registry still over cap with %s running entries; "
+            "shutdown decisions may be delayed until they settle",
+            len(_DETACHED_WORKERS),
+        )
+
+
 def retain_worker_until_finished(worker: Any) -> None:
     """Keep a detached QThread subclass alive until its run method settles."""
     if worker is None:
         return
     key = id(worker)
-    _DETACHED_WORKERS[key] = worker
+    _DETACHED_WORKERS[key] = (time.monotonic(), worker)
+    _enforce_detached_cap()
 
     def release(*_args: Any) -> None:
-        retained = _DETACHED_WORKERS.pop(key, None)
-        if retained is not None:
-            _safe_delete_later(retained)
+        entry = _DETACHED_WORKERS.pop(key, None)
+        if entry is not None:
+            _safe_delete_later(entry[1])
 
     connected = connect_qthread_finished(worker, release)
     settled = getattr(worker, "settled", None)
@@ -179,10 +238,12 @@ def retain_qthread_until_finished(thread: Any, *objects: Any) -> None:
         return
     retained_objects = tuple(obj for obj in (thread, *objects) if obj is not None)
     key = id(thread)
-    _DETACHED_WORKERS[key] = retained_objects
+    _DETACHED_WORKERS[key] = (time.monotonic(), retained_objects)
+    _enforce_detached_cap()
 
     def release(*_args: Any) -> None:
-        retained = _DETACHED_WORKERS.pop(key, ())
+        entry = _DETACHED_WORKERS.pop(key, None)
+        retained = entry[1] if entry is not None else ()
         for obj in retained:
             _safe_delete_later(obj)
 

@@ -99,6 +99,19 @@ def _spreadsheet_safe_csv_cell(value: Any) -> str:
     return "'" + text if _SPREADSHEET_FORMULA_PREFIX.match(text) else text
 
 
+def _unsanitize_imported_csv_cell(value: Any) -> str:
+    """내보내기 때 붙은 수식 이스케이프(`'`) 하나를 벗긴다.
+
+    내보내기는 수식으로 오인될 셀에만 `'`를 붙이므로, 벗기기도 그 경우에만
+    역연산이 된다. 원래부터 `'`로 시작하던 일반 텍스트(`'hello` 등)는 뒤가
+    수식 패턴이 아니라 그대로 둔다.
+    """
+    text = str(value or "")
+    if text.startswith("'") and _SPREADSHEET_FORMULA_PREFIX.match(text[1:]):
+        return text[1:]
+    return text
+
+
 def _export_row(item: Dict[str, Any]) -> List[str]:
     return [
         _spreadsheet_safe_csv_cell(item.get("title", "")),
@@ -652,9 +665,9 @@ def import_bookmarks_notes_from_csv(
             context.check_cancelled()
             processed += 1
             last_row = int(reader.line_num or processed + 1)
-            link = str(
-                row.get("링크") or row.get("link") or row.get("Link") or ""
-            ).strip()
+            link = _unsanitize_imported_csv_cell(
+                str(row.get("링크") or row.get("link") or row.get("Link") or "").strip()
+            )
             if not link:
                 missing_rows += 1
             else:
@@ -668,7 +681,9 @@ def import_bookmarks_notes_from_csv(
                         bookmark = 1 if _csv_truthy(bookmark_value) else 0
                     if any(key in row for key in ("메모", "notes", "Notes")):
                         note, note_truncated = truncate_note(
-                            row.get("메모", row.get("notes", row.get("Notes", "")))
+                            _unsanitize_imported_csv_cell(
+                                row.get("메모", row.get("notes", row.get("Notes", "")))
+                            )
                         )
                         if note_truncated:
                             truncated_notes += 1

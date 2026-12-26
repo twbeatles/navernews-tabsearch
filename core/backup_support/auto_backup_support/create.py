@@ -180,14 +180,6 @@ class _AutoBackupCreateMixin:
                     logger.warning("실패한 백업 폴더 정리 실패: %s", cleanup_error)
             return None
 
-    def _copy_db_with_sidecars(self, dst_db_path: str):
-        shutil.copy2(self.db_file, dst_db_path)
-        for suffix in ("-wal", "-shm"):
-            src_sidecar = f"{self.db_file}{suffix}"
-            dst_sidecar = f"{dst_db_path}{suffix}"
-            if os.path.exists(src_sidecar):
-                shutil.copy2(src_sidecar, dst_sidecar)
-
     def _snapshot_db(self, dst_db_path: str) -> bool:
         src_conn = None
         dst_conn = None

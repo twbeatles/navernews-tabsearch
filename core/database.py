@@ -289,7 +289,9 @@ class DatabaseManager(
 
     def close(self):
         """모든 연결 종료"""
-        self._mark_shutdown_state(self.SHUTDOWN_STATE_CLEAN)
+        # Block new acquisitions first, but record CLEAN only after the pool
+        # is actually drained: a crash between the marker and the drain would
+        # otherwise make the next launch skip the full integrity check.
         self._closed = True
         closed_count = 0
 
@@ -310,6 +312,7 @@ class DatabaseManager(
                 )
             self._emergency_connections.clear()
 
+        drain_failed = False
         try:
             while not self.connection_pool.empty():
                 try:
@@ -320,7 +323,13 @@ class DatabaseManager(
                     break
             logger.info(f"DB 연결 {closed_count}개 정상 종료")
         except Exception as e:
+            drain_failed = True
             logger.error(f"DB 종료 중 오류: {e}")
+        if drain_failed:
+            # Stay conservative: the next launch must run the full check.
+            self._mark_shutdown_state(self.SHUTDOWN_STATE_OPEN)
+        else:
+            self._mark_shutdown_state(self.SHUTDOWN_STATE_CLEAN)
 
     def _mark_shutdown_state(self, state: str) -> None:
         """Record whether the database is currently held open or closed cleanly.

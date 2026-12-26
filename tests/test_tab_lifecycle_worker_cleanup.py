@@ -157,6 +157,20 @@ class _DummyTabsMain(_MainWindowTabsMixin, _FetchWorkerCompletionMixin):
 
 
 class TestTabLifecycleWorkerCleanup(unittest.TestCase):
+    def setUp(self):
+        from core.workers_support import lifecycle
+
+        self._lifecycle = lifecycle
+        self._detached_keys_before = set(lifecycle._DETACHED_WORKERS.keys())
+
+    def tearDown(self):
+        # Never-finishing fakes are retained in the process-global detached
+        # registry by design; drop the ones this test added so later tests
+        # (e.g. shutdown tests) see a clean registry.
+        for key in set(self._lifecycle._DETACHED_WORKERS.keys()):
+            if key not in self._detached_keys_before:
+                self._lifecycle._DETACHED_WORKERS.pop(key, None)
+
     def _register_running_worker(
         self, main: _DummyTabsMain, *, wait_result: bool = True
     ) -> int:
