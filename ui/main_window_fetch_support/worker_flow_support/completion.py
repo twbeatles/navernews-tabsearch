@@ -132,6 +132,10 @@ class _FetchWorkerCompletionMixin:
                         if not is_sequential:
                             self.show_warning_toast(failure_msg)
 
+            if bool(result.get("skipped_extra_pages", False)):
+                logger.info(
+                    "API extra pages skipped (up-to-date): kw=%s", keyword
+                )
             located_tab = self._find_news_tab(keyword)
             if located_tab is not None:
                 _tab_index, tab_widget = located_tab
@@ -157,6 +161,27 @@ class _FetchWorkerCompletionMixin:
                             dup_count=dup_count,
                             filtered_count=filtered_count,
                         )
+                    )
+
+                # 같은 검색어 탭은 같은 API 응답을 공유하므로 DB에서 다시 읽는다.
+                # API를 한 번만 쓰고도 합쳐진 탭 화면이 최신이 된다.
+                try:
+                    coalesced_map = dict(
+                        getattr(self, "_sequential_coalesced_map", {}) or {}
+                    )
+                    for sibling_keyword in coalesced_map.get(keyword, []) or []:
+                        sibling_located = self._find_news_tab(sibling_keyword)
+                        if sibling_located is None:
+                            continue
+                        _sib_index, sibling_widget = sibling_located
+                        sibling_widget.total_api_count = total
+                        sibling_widget.update_timestamp()
+                        sibling_widget.load_data_from_db()
+                        self.sync_tab_load_more_state(sibling_keyword)
+                        self.update_tab_badge(sibling_keyword)
+                except Exception:
+                    logger.debug(
+                        "Coalesced tab fan-out failed: %s", keyword, exc_info=True
                     )
 
             notification_new_count = (
@@ -201,6 +226,16 @@ class _FetchWorkerCompletionMixin:
                     getattr(self, "_last_auto_refresh_by_keyword", {}) or {}
                 )
                 last_by_keyword[keyword] = time.time()
+                try:
+                    coalesced_for_due = dict(
+                        getattr(self, "_sequential_coalesced_map", {}) or {}
+                    ).get(keyword, []) or []
+                    for sibling_keyword in coalesced_for_due:
+                        last_by_keyword[str(sibling_keyword)] = time.time()
+                except Exception:
+                    logger.debug(
+                        "Coalesced due-stamp failed: %s", keyword, exc_info=True
+                    )
                 self._last_auto_refresh_by_keyword = last_by_keyword
 
             partial_error = result.get("partial_error")

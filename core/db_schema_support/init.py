@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+from contextlib import ExitStack, closing
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -15,8 +16,13 @@ logger = logging.getLogger(__name__)
 class _DatabaseInitSchemaMixin:
     def init_db(self: DatabaseManager):
         """Initialize tables, migrations, and indexes."""
-        conn = sqlite3.connect(self.db_file)
-        with conn:
+        # closing으로 감싸 마이그레이션 실패 시에도 연결을 닫는다.
+        # timeout은 런타임 풀의 busy_timeout과 같은 30초다.
+        with ExitStack() as stack:
+            conn = stack.enter_context(
+                closing(sqlite3.connect(self.db_file, timeout=30.0))
+            )
+            stack.enter_context(conn)
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS news (
@@ -185,5 +191,3 @@ class _DatabaseInitSchemaMixin:
                     self.SCHEMA_REPAIR_REVISION_KEY,
                     self.SCHEMA_REPAIR_REVISION,
                 )
-
-        conn.close()

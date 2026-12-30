@@ -12,7 +12,8 @@ from PySide6.QtCore import QMutexLocker, QTimer
 from PySide6.QtWidgets import QMessageBox
 
 from core.keyword_groups import select_group_refresh_targets
-from core.query_parser import has_positive_keyword
+from core.naver_api import effective_sequential_pages
+from core.query_parser import dedupe_keywords_by_fetch_key, has_positive_keyword
 from core.text_utils import RE_HTML_TAGS
 
 if TYPE_CHECKING:
@@ -180,6 +181,9 @@ class _MainWindowRefreshFlowMixin:
         self._current_refresh_idx = 0
         self._total_refresh_count = 0
         self._sequential_refresh_is_auto = False
+        self._sequential_effective_pages = None
+        self._sequential_coalesced_map = {}
+        self._sequential_quota_skipped = []
         with QMutexLocker(self._refresh_mutex):
             self._refresh_in_progress = False
         try:
@@ -202,16 +206,90 @@ class _MainWindowRefreshFlowMixin:
             self._status_bar().showMessage("새로고침할 탭이 없습니다.")
             return False
 
-        self._pending_refresh_keywords = prepared_keywords
+        # 같은 검색어·제외어 탭은 API 요청이 동일하므로 하나로 합친다.
+        primaries, coalesced_map = dedupe_keywords_by_fetch_key(prepared_keywords)
+        if not primaries:
+            self._status_bar().showMessage("새로고침할 탭이 없습니다.")
+            return False
+
+        # 일일 잔여 한도에 맞춰 실행 계획을 세운다. 각 탭은 최소 1콜이므로
+        # 잔여보다 탭이 많으면 오래된 탭부터 남기고 나머지는 다음으로 미룬다.
+        remaining = None
+        quota_tracker = getattr(self, "_api_quota", None)
+        if quota_tracker is not None:
+            try:
+                remaining = int(quota_tracker.remaining)
+            except Exception:
+                remaining = None
+        planned = list(primaries)
+        quota_skipped: List[str] = []
+        if remaining is not None and remaining <= 0:
+            self._status_bar().showMessage(
+                "오늘 API 호출 잔여가 없어 새로고침을 시작하지 않았습니다. "
+                "자정 이후에 다시 시도해주세요.",
+                5000,
+            )
+            try:
+                self.show_warning_toast(
+                    "오늘 API 호출 잔여가 없어 새로고침을 시작하지 않았습니다."
+                )
+            except Exception:
+                pass
+            return False
+        if remaining is not None and remaining < len(planned):
+            last_map = dict(
+                getattr(self, "_last_auto_refresh_by_keyword", {}) or {}
+            )
+            if auto_refresh:
+                planned = sorted(
+                    planned, key=lambda k: float(last_map.get(k, 0.0) or 0.0)
+                )
+            kept = set(planned[: max(0, int(remaining))])
+            quota_skipped = [k for k in planned if k not in kept]
+            planned = [k for k in planned if k in kept]
+            if not planned:
+                self._status_bar().showMessage(
+                    "오늘 API 호출 잔여가 부족해 새로고침을 미뤘습니다.", 5000
+                )
+                return False
+        effective_pages = effective_sequential_pages(
+            len(planned), getattr(self, "refresh_page_count", 1), remaining
+        )
+        if effective_pages <= 0:
+            self._status_bar().showMessage(
+                "오늘 API 호출 잔여가 없어 새로고침을 시작하지 않았습니다.", 5000
+            )
+            return False
+
+        self._pending_refresh_keywords = planned
         self._sequential_refresh_active = True
         self._current_refresh_idx = 0
-        self._total_refresh_count = len(prepared_keywords)
+        self._total_refresh_count = len(planned)
         self._sequential_new_count = 0
         self._sequential_added_count = 0
         self._sequential_dup_count = 0
         self._sequential_tab_results = {}
         self._sequential_finalized = set()
         self._sequential_refresh_is_auto = bool(auto_refresh)
+        self._sequential_effective_pages = int(effective_pages)
+        self._sequential_coalesced_map = dict(coalesced_map)
+        self._sequential_quota_skipped = list(quota_skipped)
+        for skipped_keyword in quota_skipped:
+            self._record_sequential_result(
+                skipped_keyword,
+                status="skipped",
+                reason="오늘 API 호출 잔여가 부족해 다음 새로고침으로 미뤘습니다.",
+            )
+        coalesced_total = sum(len(v) for v in coalesced_map.values())
+        if coalesced_total > 0 or quota_skipped:
+            logger.info(
+                "Sequential refresh planned: tabs=%s coalesced=%s "
+                "quota_skipped=%s pages=%s",
+                len(planned),
+                coalesced_total,
+                len(quota_skipped),
+                effective_pages,
+            )
         pause_fts_backfill = getattr(self, "_pause_fts_backfill", None)
         if callable(pause_fts_backfill):
             pause_fts_backfill(retry_delay_ms=1000)
@@ -560,8 +638,13 @@ class _MainWindowRefreshFlowMixin:
         """Reset sequential refresh state and surface the result."""
         self._sequential_refresh_active = False
         pending = list(getattr(self, "_pending_refresh_keywords", []) or [])
+        quota_skipped = list(getattr(self, "_sequential_quota_skipped", []) or [])
+        coalesced_map = dict(getattr(self, "_sequential_coalesced_map", {}) or {})
         self._pending_refresh_keywords = []
         self._sequential_refresh_is_auto = False
+        self._sequential_effective_pages = None
+        self._sequential_coalesced_map = {}
+        self._sequential_quota_skipped = []
         self._last_refresh_time = datetime.now()
 
         with QMutexLocker(self._refresh_mutex):
@@ -583,9 +666,15 @@ class _MainWindowRefreshFlowMixin:
         if dup > 0:
             toast_msg += f", {dup}건 중복"
         toast_msg += ")"
+        coalesced_total = sum(len(v) for v in coalesced_map.values())
+        if coalesced_total > 0:
+            toast_msg += f" (중복 검색어 {coalesced_total}개 합침)"
 
         report = []
-        for keyword in pending:
+        report_keywords = list(pending) + [
+            k for k in quota_skipped if k not in pending
+        ]
+        for keyword in report_keywords:
             entry = (getattr(self, "_sequential_tab_results", None) or {}).get(
                 keyword, {}
             )

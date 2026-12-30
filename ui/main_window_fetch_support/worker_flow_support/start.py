@@ -272,7 +272,9 @@ class _FetchWorkerStartMixin:
             display_keyword=keyword,
             sort=normalize_api_sort(getattr(self, "api_sort", "date")),
             quota_tracker=getattr(self, "_api_quota", None),
-            page_count=1 if is_more else getattr(self, "refresh_page_count", 1),
+            # 순차 새로고침은 _begin_sequential_refresh가 잔여 한도에 맞춰
+            # 정한 분량을 쓰고, 그 외에는 설정값을 쓴다. 더 불러오기는 1페이지.
+            page_count=1 if is_more else (getattr(self, "_sequential_effective_pages", None) if is_sequential else None) or getattr(self, "refresh_page_count", 1),
         )
         thread = QThread()
         worker.moveToThread(thread)

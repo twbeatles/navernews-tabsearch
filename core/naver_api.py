@@ -124,6 +124,30 @@ def effective_refresh_pages(value: Any, now: datetime | None = None) -> int:
     )
 
 
+def effective_sequential_pages(
+    num_tabs: int,
+    requested_pages: Any,
+    remaining: Any,
+    now: datetime | None = None,
+) -> int:
+    """순차 새로고침 1개 탭이 쓸 페이지 수. 잔여 한도에 맞춰 낮춘다.
+
+    remaining이 None이면 잔여를 모르는 상태이므로 설정값 그대로 둔다.
+    remaining이 0 이하면 0을 돌려 호출 측이 전체를 멈추게 한다.
+    """
+    per_tab = effective_refresh_pages(requested_pages, now)
+    tabs = max(1, int(num_tabs or 0))
+    if remaining is None:
+        return per_tab
+    try:
+        left = int(remaining)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return per_tab
+    if left <= 0:
+        return 0
+    return max(1, min(per_tab, left // tabs))
+
+
 def parse_naver_api_error(payload: Any) -> Tuple[str, str]:
     """Search API 평면 오류와 API Gateway 중첩 오류를 모두 파싱한다.
 
@@ -256,6 +280,7 @@ __all__ = [
     "MAX_REFRESH_PAGE_COUNT",
     "normalize_refresh_page_count",
     "effective_refresh_pages",
+    "effective_sequential_pages",
     "naver_auth_headers",
     "normalize_api_sort",
     "naver_error_hint",

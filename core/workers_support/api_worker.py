@@ -4,7 +4,7 @@ import logging
 import threading
 import time
 import traceback
-from typing import Any, Callable, Dict, List, Optional, TypedDict, cast
+from typing import Any, Callable, Dict, List, Optional, Set, TypedDict, cast
 
 import requests
 from PySide6.QtCore import QObject, Signal
@@ -106,6 +106,7 @@ class ApiWorker(QObject):
         self.sort = normalize_api_sort(sort)
         self.quota_tracker = quota_tracker
         self.page_count = page_count
+        self._skipped_extra_pages = False
         self._is_running = True
         self._lock = threading.Lock()
         self._destroyed = False
@@ -195,6 +196,34 @@ class ApiWorker(QObject):
                 "API quota record failed: %s", self.display_keyword, exc_info=True
             )
 
+    def _scope_existing_links(self, links: List[str]) -> Optional[Set[str]]:
+        """현재 수집 범위(DB)에 이미 있는 링크를 돌려준다.
+
+        DB를 모르면 None을 돌려 호출 측이 그대로 이어 받게 한다.
+        """
+        db = getattr(self, "db", None)
+        lookup = getattr(db, "get_existing_links_for_query", None)
+        if not callable(lookup):
+            return None
+        try:
+            existing = lookup(
+                [str(link or "") for link in links or []],
+                keyword=str(getattr(self, "db_keyword", "") or ""),
+                query_key=str(getattr(self, "query_key", "") or ""),
+            )
+        except Exception:
+            logger.debug(
+                "API extra page overlap check failed: %s", self.display_keyword,
+                exc_info=True,
+            )
+            return None
+        if isinstance(existing, (set, frozenset, list, tuple)):
+            try:
+                return {str(link) for link in existing if str(link or "").strip()}
+            except TypeError:
+                return None
+        return None
+
     def _fetch_extra_pages(
         self,
         session: RequestGetProtocol,
@@ -209,6 +238,7 @@ class ApiWorker(QObject):
         """
         raw_items = list(first_page.get("items", []))
         last_start = int(self.start)
+        self._skipped_extra_pages = False
         pages = effective_refresh_pages(self.page_count)
         if pages <= 1:
             return raw_items, last_start, None
@@ -218,6 +248,24 @@ class ApiWorker(QObject):
         total = int(first_page.get("total", 0) or 0)
         seen = {(i.get("link"), i.get("originallink")) for i in raw_items}
         page_size = len(raw_items)
+
+        if raw_items:
+            first_links = [
+                str(item.get("link", "") or "")
+                for item in raw_items
+                if str(item.get("link", "") or "").strip()
+            ]
+            existing = self._scope_existing_links(first_links) if first_links else set()
+            if existing is not None and first_links and all(
+                link in existing for link in first_links
+            ):
+                logger.info(
+                    "API extra pages skipped (up-to-date): kw=%s pages=%s",
+                    self.display_keyword,
+                    pages,
+                )
+                self._skipped_extra_pages = True
+                return raw_items, last_start, None
 
         def _stopped(kind: str, message: str, cooldown: int = 0):
             logger.warning(
@@ -275,11 +323,20 @@ class ApiWorker(QObject):
 
             last_start = start
             page_size = len(page_items)
+            added_this_page = 0
             for item in page_items:
                 key = (item.get("link"), item.get("originallink"))
                 if key not in seen:
                     seen.add(key)
                     raw_items.append(item)
+                    added_this_page += 1
+            if added_this_page == 0:
+                logger.info(
+                    "API extra pages stopped (no new links): kw=%s page=%s",
+                    self.display_keyword,
+                    page,
+                )
+                break
         return raw_items, last_start, None
 
     def run(self):
@@ -663,6 +720,9 @@ class ApiWorker(QObject):
                             "lastBuildDate": str(data.get("lastBuildDate", "") or ""),
                             "last_start": last_start,
                             "partial_error": partial_error,
+                            "skipped_extra_pages": bool(
+                                getattr(self, "_skipped_extra_pages", False)
+                            ),
                         }
 
                         logger.info(

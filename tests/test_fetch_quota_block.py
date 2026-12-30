@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from typing import Any, cast
 
-from core.api_quota import daily_api_call_limit, DailyApiQuotaTracker
+from core.api_quota import DailyApiQuotaTracker, daily_api_call_limit
 from ui.main_window_fetch_support.worker_flow_support.completion import (
     _FetchWorkerCompletionMixin,
 )

@@ -1,4 +1,4 @@
-from typing import List, Tuple
+from typing import Dict, List, Tuple
 
 
 def _split_query_tokens(raw: str) -> Tuple[List[str], List[str]]:
@@ -39,6 +39,36 @@ def parse_search_query(raw: str) -> Tuple[str, List[str]]:
 def has_positive_keyword(raw: str) -> bool:
     search_query, _ = parse_search_query(raw)
     return bool(search_query)
+
+
+def dedupe_keywords_by_fetch_key(
+    keywords: List[str],
+) -> Tuple[List[str], Dict[str, List[str]]]:
+    """같은 fetch_key를 공유하는 새로고침 키워드를 합친다.
+
+    탭 이름은 달라도 검색어·제외어가 같으면 API 요청이 동일하므로,
+    첫 키워드만 남기고 나머지는 합쳐진 목록으로 돌려준다.
+    (대표 키워드, {대표: [합쳐진 키워드]})를 반환한다.
+    """
+    primaries: List[str] = []
+    primary_by_key: Dict[str, str] = {}
+    coalesced: Dict[str, List[str]] = {}
+    for keyword in keywords or []:
+        normalized = str(keyword or "").strip()
+        if not normalized:
+            continue
+        search_query, exclude_words = parse_search_query(normalized)
+        if not search_query:
+            continue
+        key = build_fetch_key(search_query, exclude_words)
+        if key in primary_by_key:
+            first = primary_by_key[key]
+            if normalized != first and normalized not in coalesced.get(first, []):
+                coalesced.setdefault(first, []).append(normalized)
+            continue
+        primary_by_key[key] = normalized
+        primaries.append(normalized)
+    return primaries, coalesced
 
 
 def build_fetch_key(search_keyword: str, exclude_words: List[str]) -> str:

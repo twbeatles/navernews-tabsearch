@@ -29,6 +29,7 @@ from core.constants import (
     DATA_DIR,
     DB_FILE,
     INSTANCE_LOCK_FILE,
+    INSTANCE_LOCK_FILENAME,
     PENDING_RESTORE_FILE,
     RUNTIME_PATHS,
     VERSION,
@@ -65,6 +66,14 @@ INSTANCE_SERVER_NAME = (
     "news_scraper_pro_single_instance_"
     f"{hashlib.sha1(_single_instance_identity().encode('utf-8')).hexdigest()[:12]}"
 )
+
+
+def _single_instance_lock_guidance() -> str:
+    """중복 실행 안내에 보여줄 잠금 파일 안내문."""
+    return (
+        "작업 관리자에서 기존 프로세스가 실행 중인지 확인하거나,\n"
+        f"잠금 파일({INSTANCE_LOCK_FILENAME})을 확인해 주세요."
+    )
 INSTANCE_SHOW_COMMAND = "SHOW"
 
 
@@ -343,10 +352,7 @@ def main():
                     limit_box.setIcon(QMessageBox.Icon.Warning)
                     limit_box.setWindowTitle("실행 불가")
                     limit_box.setText("인스턴스 잠금 해제에 반복 실패했습니다.")
-                    limit_box.setInformativeText(
-                        "작업 관리자에서 기존 프로세스가 실행 중인지 확인하거나,\n"
-                        "잠금 파일(.app_instance.lock)을 확인해 주세요."
-                    )
+                    limit_box.setInformativeText(_single_instance_lock_guidance())
                     limit_box.setStandardButtons(QMessageBox.StandardButton.Close)
                     limit_box.exec()
                     sys.exit(0)

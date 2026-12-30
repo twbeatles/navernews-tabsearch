@@ -22,8 +22,8 @@ from core.http_client import HttpClientConfig
 from core.naver_api import (
     NAVER_NEWS_SEARCH_FORMAT,
     NAVER_NEWS_SEARCH_URL,
-    naver_auth_headers,
     effective_api_sort,
+    naver_auth_headers,
     normalize_api_sort,
     parse_naver_api_error,
 )

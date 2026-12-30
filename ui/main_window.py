@@ -152,6 +152,9 @@ class MainApp(
             self._sequential_refresh_active = False
             self._current_refresh_idx = 0
             self._total_refresh_count = 0
+            self._sequential_effective_pages = None
+            self._sequential_coalesced_map = {}
+            self._sequential_quota_skipped = []
             self._sequential_new_count = 0
             self._sequential_added_count = 0
             self._sequential_dup_count = 0

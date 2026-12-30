@@ -97,7 +97,7 @@ tests/
 - 401/403 → `auth_error` kind
 - UI/도움말 문구는 개발자센터가 아니라 API HUB 기준으로 유지
 - **2027-01-25 16:00 KST 제한 변경**: 일 5,000건·초당 20건·`display` ≤20·`start` ≤181·`total` ≤200·`sort=date` 미제공. 값과 전환은 `current_search_limits()` / `effective_api_sort()` / `next_api_start()`에만 둡니다. `display`/`start`/한도를 리터럴로 적지 않습니다.
-- 새로고침만 `refresh_page_count`(1~10, `effective_refresh_pages()`)만큼 이어 받습니다. 더 불러오기는 1페이지입니다. 커서는 `ApiWorker` 결과의 `last_start`를 따르고, 뒤 페이지 실패는 `partial_error`로 알리며 앞 페이지는 저장합니다.
+- 새로고침만 `refresh_page_count`(1~10, 잔여 연동 `effective_sequential_pages()`)만큼 이어 받습니다. 더 불러오기는 1페이지입니다. 순차 새로고침은 같은 `fetch_key` 탭을 합쳐 한 번만 호출하고(`dedupe_keywords_by_fetch_key`), 첫 페이지가 모두 저장된 기사면 추가 페이지를 생략합니다. 커서는 `ApiWorker` 결과의 `last_start`를 따르고, 뒤 페이지 실패는 `partial_error`로 알리며 앞 페이지는 저장합니다.
 - 테스트는 `tests/conftest.py`가 시계를 변경 전으로 고정합니다. 변경 후 동작은 `core.naver_api.now_kst`를 patch해 검증합니다.
 
 ## 경로/데이터 정책
