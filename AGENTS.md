@@ -157,6 +157,7 @@ python -m pytest tests/test_audit_cloud_backup_regressions.py tests/test_auto_ba
 ```
 
 실제 API 검증은 `.github/workflows/quality.yml`의 수동 실행에서 `run_live_api=true`로 선택합니다. 저장소 secret `NAVER_API_HUB_CLIENT_ID`와 `NAVER_API_HUB_CLIENT_SECRET`이 필요하며 일반 push/PR 검사에서는 실제 API를 호출하지 않습니다.
+문서·spec·스킬(`**.md`, `docs/`, `specs/`, `.specify/`, `.agents/`, `.grok/`)과 서명 manifest(`updates/`)만 변경한 push/PR에는 quality 검사가 실행되지 않습니다(paths-ignore, 브랜치 보호 규칙 없음 확인). 동일 ref의 이전 실행은 concurrency로 취소되며, 릴리스 워크플로에는 적용하지 않습니다.
 
 > PySide6/cryptography가 없는 환경에서는 해당 모듈이 **skip** 되고 요약에 이유가 표시됩니다(collection 중단 아님).
 

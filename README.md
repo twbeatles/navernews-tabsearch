@@ -370,6 +370,8 @@ python news_scraper_pro.py --smoke
 
 실제 API 키를 사용하는 검사는 기본 테스트에서 건너뜁니다. GitHub Actions의 **Windows quality checks**를 수동 실행할 때 `run_live_api`를 선택하면 별도 검사합니다. 저장소 secret `NAVER_API_HUB_CLIENT_ID`, `NAVER_API_HUB_CLIENT_SECRET` 설정이 필요합니다. 테스트는 앱의 사용자 DB나 설정 파일에서 키를 읽지 않습니다.
 
+문서(`**.md`, `docs/`, `specs/` 등)만 변경한 push/PR에는 **Windows quality checks**가 실행되지 않습니다. 필요하면 Actions 탭에서 수동 실행으로 전체 검사를 돌릴 수 있습니다.
+
 백업·클라우드 병합 개선 내용과 검증 범위는 [PROJECT_AUDIT.md](PROJECT_AUDIT.md)에서 확인할 수 있습니다.
 
 v32.14.0은 2027-01-25부터 적용되는 NAVER API HUB 검색 API 제한 변경(FAQ Q10)에 대응합니다. v32.13.0은 탭 제목·탭 이동·빈 화면 안내·접근성 등 UI/UX를 개선하고 현재 탭 내보내기 오류를 고쳤습니다. 자세한 점검 내용은 [UI/UX 점검 문서](docs/ui-ux-audit-plan.md)에 있습니다.

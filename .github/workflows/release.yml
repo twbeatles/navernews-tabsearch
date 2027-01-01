@@ -10,7 +10,9 @@ permissions:
 
 jobs:
   release:
+    # 배포 작업이므로 concurrency cancel-in-progress를 적용하지 않는다.
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -35,12 +37,11 @@ jobs:
       - name: Build Windows executable
         run: python -m PyInstaller --noconfirm --clean news_scraper_pro.spec
 
-      - name: Validate tests and types before publishing
-        run: |
-          python -m pyright
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest -q
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Validate types before publishing
+        run: python -m pyright
+
+      - name: Validate tests before publishing
+        run: python -m pytest -q
 
       - name: Frozen startup smoke before publishing
         shell: pwsh

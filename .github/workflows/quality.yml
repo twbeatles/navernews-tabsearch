@@ -3,7 +3,27 @@ name: Windows quality checks
 on:
   push:
     branches: [main]
+    # 코드 동작에 영향을 주지 않는 변경(문서/spec/스킬/서명 manifest)에는
+    # 전체 Windows 빌드(약 3분)를 생략한다. 브랜치 보호 규칙이 없어
+    # 필수 검사 누락으로 병합이 막힐 우려가 없음을 확인했다.
+    # 수동 전체 실행은 workflow_dispatch로 항상 가능하다.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'specs/**'
+      - '.specify/**'
+      - '.agents/**'
+      - '.grok/**'
+      - 'updates/**'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'specs/**'
+      - '.specify/**'
+      - '.agents/**'
+      - '.grok/**'
+      - 'updates/**'
   workflow_dispatch:
     inputs:
       run_live_api:
@@ -14,9 +34,16 @@ on:
 permissions:
   contents: read
 
+# 동일 브랜치/PR의 이전 실행은 취소하고 최신 변경만 검증한다.
+# 릴리스 워크플로에는 적용하지 않는다(배포 작업 보호).
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,6 +74,7 @@ jobs:
 
   core-without-ui:
     runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -61,6 +89,7 @@ jobs:
   live-api:
     if: github.event_name == 'workflow_dispatch' && inputs.run_live_api
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
