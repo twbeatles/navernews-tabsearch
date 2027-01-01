@@ -1,6 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -1059,20 +1060,23 @@ class TestDbQueries(unittest.TestCase):
         self,
     ):
         same_title = "soft-delete duplicate"
+        # 고정 날짜 대신 현재 기준 상대 날짜를 쓴다. 고정 날짜는 시간이 지나면
+        # delete_old_news(365) 정리 대상이 되어 테스트가 깨진다.
+        recent_day = (datetime.now() - timedelta(days=10)).strftime("%Y-%m-%d")
         self.mgr.upsert_news(
             [
                 {
                     "title": same_title,
                     "description": "first",
                     "link": "https://example.com/soft-1",
-                    "pubDate": "2026-01-01T09:00:00",
+                    "pubDate": f"{recent_day}T09:00:00",
                     "publisher": "example.com",
                 },
                 {
                     "title": same_title,
                     "description": "second",
                     "link": "https://example.com/soft-2",
-                    "pubDate": "2026-01-01T10:00:00",
+                    "pubDate": f"{recent_day}T10:00:00",
                     "publisher": "example.com",
                 },
             ],
